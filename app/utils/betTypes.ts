@@ -48,6 +48,8 @@ export interface ActiveBet {
   status: 'pending' | 'active' | 'resolved'
   placedOnRoll: number
   resolvedOnRoll: number | null
+  /** Cents the house expects to keep from this decision (hero's bets only). */
+  expectedLoss?: number
 }
 
 export interface BetResolution {
@@ -99,6 +101,8 @@ export interface SessionStats {
   pointsMissed: number
   totalWagered: number
   totalProfitLoss: number
+  /** What the house edge says this action should have cost, in cents. */
+  expectedLoss: number
   longestShooterRolls: number
   betTypeStats: Record<string, BetTypeStats>
   bankrollHistory: number[]
@@ -165,6 +169,26 @@ export const POINT_NUMBERS = [4, 5, 6, 8, 9, 10] as const
 export function betTypeToNumber(type: BetType): number | null {
   const match = type.match(/\d+/)
   return match ? parseInt(match[0]) : null
+}
+
+/**
+ * Hop bets carry their target on `pointNumber`. A total that can only be made
+ * one way (3, 4, 10, 11, or any pair) is stored as that total; a specific
+ * combination such as 2-5 is stored as its two digits, low die first (25).
+ */
+export const HOP_COMBOS: number[] = [1, 2, 3, 4, 5].flatMap(lo =>
+  [2, 3, 4, 5, 6].filter(hi => hi > lo).map(hi => lo * 10 + hi)
+)
+
+export function isHopCombo(target: number): boolean {
+  return HOP_COMBOS.includes(target)
+}
+
+/** "2-5" for a combination, plain number for everything else. */
+export function formatBetTarget(type: BetType, target: number): string {
+  return type === 'hopEasy' && isHopCombo(target)
+    ? `${Math.floor(target / 10)}-${target % 10}`
+    : String(target)
 }
 
 export function isPlaceBet(type: BetType): boolean {

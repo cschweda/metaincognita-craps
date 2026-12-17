@@ -1,10 +1,10 @@
-# Craps Simulator
-
 ![Craps Simulator](public/hero.png)
+
+# Craps Simulator
 
 A visual, interactive casino craps simulator that plays like a real table — not a spreadsheet. Place chips on an emerald felt layout, watch the dice tumble, and learn why the Pass Line is your best friend and Any 7 is a trap. A built-in advisor coaches you through every roll, explains the math in plain English, and ranks every bet on the board from best to worst so you never have to guess.
 
-Play at your own pace, or flip on auto-roll and rapid mode to grind through thousands of rolls and watch the house edge converge in real time. No money, no pressure, no judgment — just you, the dice, and the math.
+Play at your own pace, or flip on auto-roll and rapid mode, let it re-bet for you, and watch your results set against what the house edge predicts. No money, no pressure, no judgment — just you, the dice, and the math.
 
 > **This is a single-player simulation only.** No real money is wagered, won, or lost. There is no multiplayer, no server, no accounts, and no connection to any casino or gambling service. All bankrolls and payouts are fictitious. The sole purpose is education — learning craps strategy, bet math, and house edge through interactive practice.
 
@@ -21,15 +21,17 @@ Play at your own pace, or flip on auto-roll and rapid mode to grind through thou
 - **Full visual craps table** — interactive SVG layout with every betting zone, animated dice, chip stacks, and an ON/OFF puck that moves with the point
 - **Real-time advisor with one-click actions** — a teaching coach that tells you exactly what to bet, where to click, and why, with every option ranked from best (0% edge) to worst (16.67% edge) in plain English. Click any "DO THIS" recommendation to instantly place that bet.
 - **44 bet types** — every standard casino craps wager: Pass, Don't Pass, Come, Odds, Place, Buy, Lay, Field, Hardways, Props, Horn, C&E, Big 6/8, and Hop bets
-- **Rapid play + auto-roll** — skip animations and auto-roll on a timer to simulate hundreds of rolls per minute and watch the statistics converge
-- **Same Bet button** — one click re-places your previous bet configuration for steady grinding
+- **Bet any amount** — chips from $1, a custom amount box, and stacked chips that count as one bet. Place bets round up to an amount that pays in full ($6 steps on the 6 and 8, $5 on the rest). A Pass Line bet can be raised at any time. Undo takes back the last chip, Clear takes back everything since the last roll.
+- **Rapid play + auto-roll** — skip animations and roll on a timer, with automatic re-betting that puts your bets back up after every roll
+- **Same Bet button** — one click re-places your previous bets at their full amounts
+- **Pass the dice, buy back in** — hand the dice to the next player between points, or rebuy when you run out of chips
 - **Guided tutorial** — a 29-step walkthrough of one full round with pre-arranged dice: every roll explained, one action at a time, with the spot to click highlighted on the table
 - **8 bot co-bettors** — watch Conservative Carl, Martingale Mike, Iron Cross Irene, and five other named strategies play alongside you with their own bankrolls
-- **Session stats** — roll distribution charts, per-bet-type win/loss tracking, P&L over time, point conversion rates, and gambler's fallacy warnings
+- **Session stats** — actual result against expected loss (what the house edge predicts for the exact bets you made), a chart of your net result, roll distribution, per-bet-type win/loss tracking, point conversion rates, and gambler's fallacy warnings
 - **Configurable everything** — 5 stake levels ($5–$500 tables), odds multiples (1x to 100x), field payouts, vig timing, payout rounding
 - **Study mode** — pause the game and hover over any zone for a detailed explanation: bet name, house edge, how it works, and whether you have chips on it. Learn the entire layout without risking a roll.
 - **History + analysis pages** — full roll-by-roll log, roll distribution chart (actual vs. expected), per-bet-type W/L/P breakdown, point conversion rate, and net P&L tracking. Navigate freely — game state is preserved.
-- **Mathematically verified** — integer-cent arithmetic prevents rounding errors, chi-squared validated dice, house edge convergence tests for every bet type. Payout math reviewed against MBS rules for all 44 bet types including C&E (2-unit split), Horn (4-unit), Horn High (5-unit), and Hop bets.
+- **Mathematically verified** — integer-cent arithmetic prevents rounding errors, chi-squared validated dice, house edge convergence tests for every bet type. Payout math reviewed against MBS rules for all 44 bet types including C&E (2-unit split), Horn (4-unit), Horn High (5-unit, any high number), and Hop bets on all 15 two-dice combinations. The test suite derives house edges by running all 36 dice combinations through the real resolver.
 - **Casino atmosphere** — dark emerald felt, gold accents, stickman calls ("Seven out! Line away!"), and floating payout animations
 
 ## Rules Reference

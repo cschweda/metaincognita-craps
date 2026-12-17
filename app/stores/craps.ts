@@ -5,6 +5,7 @@ import { parseSession } from '~/utils/session'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 import { staysUpAfterWin } from '~/engine/betting'
 import { getUpfrontVig } from '~/engine/payouts'
+import { expectedLoss, expectedLossOfRaise } from '~/engine/edge'
 import { crapsConfig } from '~~/craps.config'
 
 export const useCrapsStore = defineStore('craps', {
@@ -50,6 +51,7 @@ export const useCrapsStore = defineStore('craps', {
       pointsMissed: 0,
       totalWagered: 0,
       totalProfitLoss: 0,
+      expectedLoss: 0,
       longestShooterRolls: 0,
       betTypeStats: {},
       bankrollHistory: []
@@ -66,6 +68,10 @@ export const useCrapsStore = defineStore('craps', {
     // is resolved. "No more bets": nothing may be placed or taken down in
     // that window, because the outcome is already decided. Never persisted.
     diceInAir: false,
+
+    // Chips the hero has put down since the last roll, newest last, so a
+    // misclick can be taken back. Never persisted.
+    placements: [] as Array<{ betId: string, amount: number }>,
 
     // Guided tutorial: index of the current step, or null when not running.
     // Saved with the session, so a reload resumes the lesson where it was.
@@ -86,13 +92,24 @@ export const useCrapsStore = defineStore('craps', {
       return state.activeBets.filter(b => b.owner === owner && b.status !== 'resolved')
     },
 
+    /** Chips a player has on the felt. */
+    onTable: state => (owner: string): number =>
+      state.activeBets.reduce((sum, b) => b.owner === owner && b.status !== 'resolved' ? sum + b.amount : sum, 0),
+
+    /** Won or lost so far. Chips on the felt still belong to the player. */
+    netFor() {
+      return (player: PlayerState): number =>
+        player.bankroll + this.onTable(player.id) - player.startingBankroll
+    },
+
     currentShooter: (state): PlayerState | undefined => state.players[state.shooterSeat],
 
     chipDenominations: (state): number[] => {
       const min = state.tableRules.minBet
-      if (min >= 10000) return [2500, 10000, 50000, 100000]
-      if (min >= 2500) return [500, 2500, 10000, 50000]
-      if (min >= 1000) return [500, 1000, 2500, 10000]
+      if (min >= 50000) return [2500, 10000, 50000, 100000, 500000]
+      if (min >= 10000) return [500, 2500, 10000, 50000, 100000]
+      if (min >= 2500) return [100, 500, 2500, 10000, 50000]
+      if (min >= 1000) return [100, 500, 1000, 2500, 10000]
       return [100, 500, 2500, 10000]
     }
   },
@@ -157,6 +174,7 @@ export const useCrapsStore = defineStore('craps', {
       this.dontBetRemovedThisCycle = new Set()
       this.diceInAir = false
       this.tutorialStep = null
+      this.placements = []
       this.sessionStats = {
         rollsWitnessed: 0,
         pointsEstablished: 0,
@@ -164,6 +182,7 @@ export const useCrapsStore = defineStore('craps', {
         pointsMissed: 0,
         totalWagered: 0,
         totalProfitLoss: 0,
+        expectedLoss: 0,
         longestShooterRolls: 0,
         betTypeStats: {},
         bankrollHistory: [config.bankroll]
@@ -182,6 +201,7 @@ export const useCrapsStore = defineStore('craps', {
     },
 
     setCurrentRoll(roll: DiceRoll) {
+      this.placements = [] // the dice have spoken; nothing to take back
       this.currentRoll = roll
       this.rollNumber++
       this.shooterRollCount++
@@ -209,8 +229,72 @@ export const useCrapsStore = defineStore('craps', {
       // Session stats describe the hero's play; bots keep their own bankrolls.
       if (!player?.isHero) return
       this.recordWager(bet)
-      this.sessionStats.betTypeStats[bet.type]!.netProfitLoss -= upfrontVig
-      this.sessionStats.totalProfitLoss -= upfrontVig
+      this.chargeVig(bet, upfrontVig)
+      this.placements.push({ betId: bet.id, amount: bet.amount })
+    },
+
+    /** Add chips to a wager already on the table. */
+    raiseBet(betId: string, amount: number, upfrontVig = 0) {
+      const bet = this.activeBets.find(b => b.id === betId)
+      const player = bet && this.players.find(p => p.id === bet.owner)
+      if (!bet || !player) return
+      const from = bet.amount
+      bet.amount += amount
+      player.bankroll -= amount + upfrontVig
+      if (!player.isHero) return
+      const cost = expectedLossOfRaise(bet.type, from, amount, this.tableRules, bet.pointNumber, this.point)
+      bet.expectedLoss = (bet.expectedLoss ?? 0) + cost
+      this.sessionStats.expectedLoss += cost
+      this.sessionStats.totalWagered += amount
+      const stats = this.sessionStats.betTypeStats[bet.type]
+      if (stats) stats.totalWagered += amount
+      this.chargeVig(bet, upfrontVig)
+      this.placements.push({ betId, amount })
+    },
+
+    /** Take back the hero's most recent chip, as if it had never been put down. */
+    undoPlacement(): boolean {
+      if (this.diceInAir) return false
+      while (this.placements.length > 0) {
+        const { betId, amount } = this.placements.pop()!
+        const bet = this.activeBets.find(b => b.id === betId)
+        if (!bet) continue // already taken down some other way
+        const refund = getUpfrontVig(bet.type, amount, this.tableRules)
+        if (amount >= bet.amount) {
+          // Not a "removal" in the MBS 3.16.1 sense: no roll ever saw this bet.
+          this.removeBet(betId, refund, true)
+          return true
+        }
+        bet.amount -= amount
+        const cost = expectedLossOfRaise(bet.type, bet.amount, amount, this.tableRules, bet.pointNumber, this.point)
+        bet.expectedLoss = Math.max(0, (bet.expectedLoss ?? 0) - cost)
+        this.sessionStats.expectedLoss = Math.max(0, this.sessionStats.expectedLoss - cost)
+        this.sessionStats.totalWagered -= amount
+        const stats = this.sessionStats.betTypeStats[bet.type]
+        if (stats) stats.totalWagered -= amount
+        this.hero!.bankroll += amount + refund
+        this.chargeVig(bet, -refund)
+        return true
+      }
+      return false
+    },
+
+    chargeVig(bet: ActiveBet, vig: number) {
+      const stats = this.sessionStats.betTypeStats[bet.type]
+      if (stats) stats.netProfitLoss -= vig
+      this.sessionStats.totalProfitLoss -= vig
+    },
+
+    /** Buy back in. New money raises the starting stake too, so it is not "profit". */
+    rebuy(amount: number) {
+      const hero = this.hero
+      if (!hero) return
+      hero.bankroll += amount
+      hero.startingBankroll += amount
+      // Shift the trend with it, or the buy-in would chart as a win.
+      hero.bankrollHistory = hero.bankrollHistory.map(v => v + amount)
+      this.refreshBusted()
+      this.saveToLocalStorage()
     },
 
     /** Count one wager's worth of action in the hero's stats. */
@@ -221,6 +305,8 @@ export const useCrapsStore = defineStore('craps', {
       }
       stats.timesPlaced++
       stats.totalWagered += bet.amount
+      bet.expectedLoss = expectedLoss(bet.type, bet.amount, this.tableRules, bet.pointNumber)
+      this.sessionStats.expectedLoss += bet.expectedLoss
     },
 
     /**
@@ -230,7 +316,7 @@ export const useCrapsStore = defineStore('craps', {
      * putting a chip down and picking it back up inflates "total wagered"
      * and dilutes the session's measured house edge.
      */
-    removeBet(betId: string, refundVig?: number) {
+    removeBet(betId: string, refundVig?: number, isUndo = false) {
       const idx = this.activeBets.findIndex(b => b.id === betId)
       if (idx === -1) return
       const bet = this.activeBets[idx]!
@@ -248,8 +334,9 @@ export const useCrapsStore = defineStore('craps', {
           stats.netProfitLoss += refund
         }
         this.sessionStats.totalProfitLoss += refund
+        this.sessionStats.expectedLoss = Math.max(0, this.sessionStats.expectedLoss - (bet.expectedLoss ?? 0))
       }
-      if (bet.type === 'dontPass' || bet.type === 'dontCome') {
+      if (!isUndo && (bet.type === 'dontPass' || bet.type === 'dontCome')) {
         this.dontBetRemovedThisCycle.add(`${bet.owner}-${bet.type}`)
       }
       this.activeBets.splice(idx, 1)
@@ -282,11 +369,6 @@ export const useCrapsStore = defineStore('craps', {
           // loses: wager already deducted on placement
         }
 
-        player.bankrollHistory.push(player.bankroll)
-        if (player.bankrollHistory.length > crapsConfig.stats.bankrollHistorySize) {
-          player.bankrollHistory.splice(0, player.bankrollHistory.length - crapsConfig.stats.bankrollHistorySize)
-        }
-
         if (!player.isHero) continue
         const stats = this.sessionStats.betTypeStats[bet.type]
         if (stats) {
@@ -301,6 +383,17 @@ export const useCrapsStore = defineStore('craps', {
       }
       // Clean up resolved bets
       this.activeBets = this.activeBets.filter(b => b.status !== 'resolved')
+
+      // One history point per roll that decided something, counting the chips
+      // still on the felt — otherwise merely betting looks like a loss.
+      const { bankrollHistorySize } = crapsConfig.stats
+      for (const player of this.players) {
+        if (!resolutions.some(r => r.owner === player.id)) continue
+        player.bankrollHistory.push(player.bankroll + this.onTable(player.id))
+        if (player.bankrollHistory.length > bankrollHistorySize) {
+          player.bankrollHistory.splice(0, player.bankrollHistory.length - bankrollHistorySize)
+        }
+      }
 
       this.refreshBusted()
     },
@@ -396,6 +489,7 @@ export const useCrapsStore = defineStore('craps', {
         this.selectedChipValue = data.selectedChipValue
         this.dontBetRemovedThisCycle = new Set(data.dontBetRemovedThisCycle)
         this.diceInAir = false
+        this.placements = []
         // A step number from a build with a different script is meaningless.
         this.tutorialStep = data.tutorialStep !== null && data.tutorialStep < TUTORIAL_STEPS.length
           ? data.tutorialStep

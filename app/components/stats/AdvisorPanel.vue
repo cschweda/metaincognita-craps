@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BetType } from '~/utils/betTypes'
+import { formatBetTarget } from '~/utils/betTypes'
 import { formatCents, formatPercent } from '~/utils/format'
 import { canToggleWorking } from '~/engine/betting'
 import { crapsConfig } from '~~/craps.config'
@@ -26,6 +27,17 @@ const tabs = computed(() => {
   // Nobody else at the table, nothing to compare against.
   if (store.players.length > 1) list.push({ key: 'players', label: 'Players' })
   return list
+})
+
+// Coloured by what the roll meant, not by the phase it left behind: after a
+// seven-out the table is already back on the come-out.
+const rollTone = computed<'good' | 'bad' | 'point' | 'plain'>(() => {
+  if (store.currentRoll && store.currentRoll.total === store.point) return 'point'
+  switch (store.stickmanCallType) {
+    case 'sevenout': case 'craps': return 'bad'
+    case 'natural': case 'winner': return 'good'
+    default: return 'plain'
+  }
 })
 
 const heroActiveBets = computed(() =>
@@ -57,7 +69,7 @@ const seats = computed(() => store.players.map((player, seat) => {
     system: player.isHero ? 'You' : (SYSTEM_LABELS[player.strategy ?? ''] ?? 'Watching'),
     onTable: bets.reduce((sum, b) => sum + b.amount, 0),
     betCount: bets.length,
-    net: player.bankroll - player.startingBankroll,
+    net: store.netFor(player),
     trend: sparkline(player.bankrollHistory)
   }
 }))
@@ -170,10 +182,10 @@ function betTypeLabel(type: string): string {
           <span
             class="font-bold text-sm"
             :class="{
-              'text-red-400': store.currentRoll.total === 7 && !store.isComingOut,
-              'text-emerald-400': (store.currentRoll.total === 7 || store.currentRoll.total === 11) && store.isComingOut,
-              'text-amber-400': store.currentRoll.total === store.point,
-              'text-neutral-200': ![7, 11].includes(store.currentRoll.total) && store.currentRoll.total !== store.point
+              'text-red-400': rollTone === 'bad',
+              'text-emerald-400': rollTone === 'good',
+              'text-amber-400': rollTone === 'point',
+              'text-neutral-200': rollTone === 'plain'
             }"
           >= {{ store.currentRoll.total }}</span>
           <span
@@ -290,10 +302,10 @@ function betTypeLabel(type: string): string {
               <span
                 class="inline-flex items-center justify-center w-9 h-9 rounded-full font-bold text-lg"
                 :class="{
-                  'bg-red-600 text-white': store.currentRoll.total === 7 && store.phase !== 'COME_OUT',
-                  'bg-emerald-600 text-white': (store.currentRoll.total === 7 || store.currentRoll.total === 11) && store.isComingOut,
-                  'bg-amber-500 text-black': store.currentRoll.total === store.point,
-                  'bg-neutral-700 text-white': ![7, 11].includes(store.currentRoll.total) && store.currentRoll.total !== store.point
+                  'bg-red-600 text-white': rollTone === 'bad',
+                  'bg-emerald-600 text-white': rollTone === 'good',
+                  'bg-amber-500 text-black': rollTone === 'point',
+                  'bg-neutral-700 text-white': rollTone === 'plain'
                 }"
               >
                 {{ store.currentRoll.total }}
@@ -344,6 +356,17 @@ function betTypeLabel(type: string): string {
               :class="store.sessionStats.totalProfitLoss >= 0 ? 'text-emerald-400' : 'text-red-400'"
             >
               {{ store.sessionStats.totalProfitLoss >= 0 ? '+' : '' }}{{ formatCents(store.sessionStats.totalProfitLoss) }}
+            </div>
+          </div>
+          <div
+            class="bg-neutral-800/60 rounded-lg p-2"
+            title="What the house edge on your bets predicts. The difference between this and your actual result is luck."
+          >
+            <div class="text-neutral-500 text-xs">
+              Expected
+            </div>
+            <div class="text-neutral-100 font-mono">
+              {{ formatCents(-Math.round(store.sessionStats.expectedLoss)) }}
             </div>
           </div>
           <div class="bg-neutral-800/60 rounded-lg p-2">
@@ -449,7 +472,7 @@ function betTypeLabel(type: string): string {
                 <span
                   v-if="bet.pointNumber"
                   class="text-neutral-500 text-xs"
-                >({{ bet.pointNumber }})</span>
+                >({{ formatBetTarget(bet.type, bet.pointNumber) }})</span>
               </div>
               <div class="flex items-center gap-2">
                 <!-- Call a bet OFF (no action on the next roll) or back ON -->
@@ -475,7 +498,7 @@ function betTypeLabel(type: string): string {
             </div>
           </div>
           <p class="text-neutral-600 text-[10px] mt-1.5 leading-snug">
-            Place, Buy, Hardway and odds bets can be called OFF. They switch off by themselves on a come-out roll.
+            Place, Buy, Lay, Hardway and odds bets can be called OFF. All but Lay bets switch off by themselves on a come-out roll.
           </p>
         </div>
         <div

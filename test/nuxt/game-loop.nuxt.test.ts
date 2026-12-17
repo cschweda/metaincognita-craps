@@ -173,7 +173,7 @@ describe('executeRoll (store integration)', () => {
     const place = placeBet('place6', 1200, 'hero')!
     const lay = placeBet('lay10', 2000, 'hero')!
     expect(toggleBetWorking(pass.id)).toBe(false)
-    expect(toggleBetWorking(lay.id)).toBe(false)
+    expect(toggleBetWorking(lay.id)).toBe(true) // MBS 3.4.11
     expect(toggleBetWorking(place.id)).toBe(true)
     const before = store.hero!.bankroll
     executeRoll(5, 1) // 6 rolls, but the place bet is off

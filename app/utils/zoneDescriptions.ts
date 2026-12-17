@@ -5,7 +5,7 @@ export const zoneDescriptions: Record<string, ZoneDescription> = {
   'dont-pass': { name: 'Don\'t Pass', desc: 'Bet against the shooter. Wins on 2/3, pushes on 12 (come-out). After point: wins if 7 rolls before point.', edge: '1.36%' },
   'come': { name: 'Come', desc: 'Like a new Pass Line bet during point phase. Next roll: 7/11 wins, 2/3/12 loses, anything else establishes your Come point.', edge: '1.41%' },
   'dont-come': { name: 'Don\'t Come', desc: 'Like a new Don\'t Pass during point phase. Next roll: 2/3 wins, 12 pushes, 7/11 loses, anything else establishes point.', edge: '1.36%' },
-  'field': { name: 'Field', desc: 'One-roll bet. Wins on 2,3,4,9,10,11,12. Loses on 5,6,7,8. Bonus payouts on 2 (2:1) and 12 (3:1).', edge: '2.78%' },
+  'field': { name: 'Field', desc: 'One-roll bet. Wins on 2,3,4,9,10,11,12. Loses on 5,6,7,8. Pays extra on 2 and 12.', edge: '2.78%' },
   'pass-odds': { name: 'Pass Odds', desc: 'Extra bet behind Pass Line at true odds. ZERO house edge. Only available after point is set. Always max your odds!', edge: '0%' },
   'dont-pass-odds': { name: 'Don\'t Pass Odds', desc: 'Lay odds behind Don\'t Pass at true odds. Zero house edge.', edge: '0%' },
   'come-odds': { name: 'Come Odds', desc: 'Odds behind an established Come bet. Zero house edge.', edge: '0%' },
@@ -30,7 +30,7 @@ export const zoneDescriptions: Record<string, ZoneDescription> = {
   'boxcars': { name: 'Boxcars (Midnight)', desc: 'One-roll bet on 12. Pays 30:1. Very rare hit (1 in 36).', edge: '13.89%' },
   'craps-eleven': { name: 'C & E', desc: 'One-roll bet on any craps (2/3/12) or eleven. Pays 3:1 on craps, 7:1 on eleven.', edge: '11.11%' },
   'horn': { name: 'Horn', desc: '4-unit one-roll bet: $1 each on 2, 3, 11, 12. Wins 30:1 or 15:1 minus 3 losing units.', edge: '12.50%' },
-  'horn-high': { name: 'Horn High (Yo)', desc: '5-unit one-roll bet: 2 units on 11 (the "high"), 1 unit each on 2, 3, 12. The doubled unit pays only when 11 rolls.', edge: '12.22%' },
-  'hop-easy': { name: 'Hop (Easy)', desc: 'One-roll bet that the next roll is your number the easy way (3, 4, 10, or 11 — one specific combo). Pays 15:1.', edge: '11.11%' },
+  'horn-high': { name: 'Horn High', desc: '5-unit one-roll bet: 2 units on the number you pick (2, 3, 11 or 12), 1 unit each on the other three. The doubled unit pays only when your number rolls.', edge: '12.22% on 3 or 11, 12.78% on 2 or 12' },
+  'hop-easy': { name: 'Hop (Easy)', desc: 'One-roll bet that the next roll is one exact combination of two different dice, such as 2-5. Pays 15:1.', edge: '11.11%' },
   'hop-hard': { name: 'Hop (Hard)', desc: 'One-roll bet on a specific pair combo. Pays 30:1.', edge: '13.89%' }
 }

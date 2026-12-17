@@ -1,8 +1,9 @@
 import type {
   ActiveBet, BetType, BetTypeStats, DiceRoll, GamePhase, PlayerState, SessionStats, TableRules
 } from './betTypes'
-import { ALL_BET_TYPES, POINT_NUMBERS } from './betTypes'
+import { ALL_BET_TYPES, isHopCombo, POINT_NUMBERS } from './betTypes'
 import { sanitizeName } from './sanitize'
+import { houseEdge } from '../engine/edge'
 import { crapsConfig } from '../../craps.config'
 
 /** Everything the store persists between visits. */
@@ -25,6 +26,9 @@ export interface PersistedSession {
   tutorialStep: number | null
 }
 
+/** A representative target for bets that need one; every choice has the same edge. */
+const DEFAULT_TARGET: Partial<Record<BetType, number>> = { hopEasy: 4, hopHard: 8, hornHigh: 11 }
+
 type Rec = Record<string, unknown>
 
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -32,6 +36,8 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 /** Whole and safe, may be negative — profit/loss figures. */
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
+/** Finite and non-negative, fractions allowed — expected-value figures. */
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
 
 const BET_TYPES = new Set<string>(ALL_BET_TYPES)
@@ -113,12 +119,13 @@ function parseBets(v: unknown, playerIds: Set<string>): ActiveBet[] | null {
   const ids = new Set<string>()
   for (const item of v) {
     if (!isRec(item)) return null
-    const { id, type, owner, amount, pointNumber, isContract, isWorking, placedOnRoll } = item
+    const { id, type, owner, amount, pointNumber, isContract, isWorking, placedOnRoll, expectedLoss } = item
     if (typeof id !== 'string' || !/^bet-\d+$/.test(id) || ids.has(id)) return null
     if (typeof type !== 'string' || !BET_TYPES.has(type)) return null
     if (typeof owner !== 'string' || !playerIds.has(owner)) return null
     if (!isCount(amount) || amount < 1) return null
-    if (pointNumber !== null && !(isCount(pointNumber) && pointNumber >= 2 && pointNumber <= 12)) return null
+    const isTarget = isCount(pointNumber) && ((pointNumber >= 2 && pointNumber <= 12) || (type === 'hopEasy' && isHopCombo(pointNumber)))
+    if (pointNumber !== null && !isTarget) return null
     if (!isBool(isContract) || !isBool(isWorking) || !isCount(placedOnRoll)) return null
     ids.add(id)
     bets.push({
@@ -127,13 +134,14 @@ function parseBets(v: unknown, playerIds: Set<string>): ActiveBet[] | null {
       owner,
       amount,
       oddsAmount: 0,
-      pointNumber,
+      pointNumber: pointNumber as number | null,
       isContract,
       isWorking,
       // Resolved bets are swept before every save; anything stored is live.
       status: 'active',
       placedOnRoll,
-      resolvedOnRoll: null
+      resolvedOnRoll: null,
+      expectedLoss: isAmount(expectedLoss) ? expectedLoss : 0
     })
   }
   return bets
@@ -152,7 +160,7 @@ function parseBetTypeStats(v: unknown): Record<string, BetTypeStats> | null {
   return out
 }
 
-function parseSessionStats(v: unknown): SessionStats | null {
+function parseSessionStats(v: unknown, rules: TableRules): SessionStats | null {
   if (!isRec(v)) return null
   const { rollsWitnessed, pointsEstablished, pointsMade, pointsMissed, totalWagered, totalProfitLoss, longestShooterRolls } = v
   if (!isCount(rollsWitnessed) || !isCount(pointsEstablished) || !isCount(pointsMade) || !isCount(pointsMissed)) return null
@@ -162,7 +170,12 @@ function parseSessionStats(v: unknown): SessionStats | null {
   if (!betTypeStats || !bankrollHistory) return null
   return {
     rollsWitnessed, pointsEstablished, pointsMade, pointsMissed,
-    totalWagered, totalProfitLoss, longestShooterRolls, betTypeStats, bankrollHistory
+    totalWagered, totalProfitLoss, longestShooterRolls, betTypeStats, bankrollHistory,
+    // Sessions saved before this was tracked: estimate it from what was wagered.
+    expectedLoss: isAmount(v.expectedLoss)
+      ? v.expectedLoss
+      : Object.entries(betTypeStats).reduce((sum, [type, s]) =>
+          sum + s.totalWagered * houseEdge(type as BetType, rules, DEFAULT_TARGET[type as BetType] ?? null), 0)
   }
 }
 
@@ -187,7 +200,7 @@ export function parseSession(data: unknown): PersistedSession | null {
 
   const tableRules = parseTableRules(data.tableRules)
   const players = parsePlayers(data.players)
-  const sessionStats = parseSessionStats(data.sessionStats)
+  const sessionStats = tableRules && parseSessionStats(data.sessionStats, tableRules)
   if (!tableRules || !players || !sessionStats) return null
   if (!isCount(shooterSeat) || shooterSeat >= players.length) return null
 
