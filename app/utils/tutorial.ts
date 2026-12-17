@@ -203,7 +203,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     title: 'Eight — the Place bet pays',
     body: [
       'Your Place 8 won {placeWin} — and notice the bet is still on the table. Place bets are paid and left up; they keep winning every time the number repeats, until a 7 or until you take them down.',
-      'Tip: 7 to 6 only pays in full on multiples of $6. A real player bets $6 or $12 on the 6 and 8 so nothing is lost to rounding.'
+      'Tip: 7 to 6 only pays in full on multiples of $6. Outside this tutorial the table rounds your chip up to the next $6 on the 6 and 8, so nothing is lost to rounding.'
     ],
     action: 'Press Continue.',
     task: { kind: 'next' },

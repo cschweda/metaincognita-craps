@@ -7,12 +7,13 @@ import {
   isPlaceBet,
   isHardwayBet,
   isOddsBet,
+  isHopCombo,
   CONTRACT_BETS
 } from '~/utils/betTypes'
 import { formatCents } from '~/utils/format'
 import { getUpfrontVig } from '~/engine/payouts'
 import {
-  canRemoveBet, canToggleWorking, findOrphanedOdds, getDefaultWorking, getMinimumBet, isOddsType, resolveOddsTarget
+  canRemoveBet, canToggleWorking, findStack, findOrphanedOdds, getDefaultWorking, getMinimumBet, isOddsType, resolveOddsTarget
 } from '~/engine/betting'
 
 interface ValidationResult {
@@ -27,6 +28,16 @@ interface GameState {
   tableRules: TableRules
   rollNumber: number
   dontBetRemovedThisCycle: Set<string>
+}
+
+/**
+ * The number a bet rides on. Place, Buy, Lay and Hardway bets carry it in
+ * their name; Horn High defaults to the usual call, horn high yo (11).
+ */
+function betTarget(type: BetType, chosen?: number | null): number | null {
+  if (chosen != null) return chosen
+  if (isPlaceBet(type) || isBuyBet(type) || isLayBet(type) || isHardwayBet(type)) return betTypeToNumber(type)
+  return type === 'hornHigh' ? 11 : null
 }
 
 export function useBetManager() {
@@ -56,7 +67,10 @@ export function useBetManager() {
 
     // Pass/Don't Pass only on come-out
     if (type === 'pass' || type === 'dontPass') {
-      if (phase !== 'COME_OUT') {
+      // A Pass Line bet is a contract, but it may be increased at any time
+      // (MBS 1.1.4). Don't Pass may not: after the point it favours the player.
+      const isRaise = type === 'pass' && findStack(type, owner, null, activeBets) !== undefined
+      if (phase !== 'COME_OUT' && !isRaise) {
         return { valid: false, reason: `${type === 'pass' ? 'Pass' : 'Don\'t Pass'} bets can only be placed on the come-out roll` }
       }
     }
@@ -91,15 +105,13 @@ export function useBetManager() {
 
     // Min/max sizing (skip for odds bets - they have their own limits)
     if (!isOddsBet(type)) {
+      // Limits apply to the whole wager on a spot, not to each chip: $1 chips
+      // may be added to a $10 bet, and stacked chips share one maximum.
+      const alreadyOn = findStack(type, owner, betTarget(type, targetPoint), activeBets)?.amount ?? 0
       const minimum = getMinimumBet(type, tableRules)
-      if (amount < minimum) {
+      if (alreadyOn + amount < minimum) {
         return { valid: false, reason: `Minimum for this bet is ${formatCents(minimum)}` }
       }
-      // The table maximum caps the total riding on a bet, not each chip:
-      // stacking several max-size chips on one spot is the same bet.
-      const alreadyOn = activeBets
-        .filter(b => b.owner === owner && b.type === type && b.status !== 'resolved')
-        .reduce((sum, b) => sum + b.amount, 0)
       if (alreadyOn + amount > tableRules.maxBet) {
         return {
           valid: false,
@@ -125,16 +137,6 @@ export function useBetManager() {
     const totalCost = amount + getUpfrontVig(type, amount, tableRules)
     if (player.bankroll < totalCost) {
       return { valid: false, reason: 'Insufficient bankroll' }
-    }
-
-    // Duplicate check: only one pass/dontPass per player
-    if (type === 'pass' || type === 'dontPass') {
-      const existing = activeBets.find(
-        b => b.owner === owner && b.type === type && b.status !== 'resolved'
-      )
-      if (existing) {
-        return { valid: false, reason: `Already have a ${type} bet` }
-      }
     }
 
     return { valid: true, reason: '' }
@@ -168,7 +170,7 @@ export function useBetManager() {
     }
 
     // Determine pointNumber for the bet
-    let betPoint: number | null = pointNumber ?? null
+    let betPoint = betTarget(type, pointNumber)
     if (isOddsType(type)) {
       // Same decision validateBet just made: which point these odds ride on.
       const target = resolveOddsTarget(
@@ -176,19 +178,6 @@ export function useBetManager() {
       )
       if (!target.ok) return null
       betPoint = target.point
-    }
-    // Place/Buy/Lay bets: extract number from type
-    if ((isPlaceBet(type) || isBuyBet(type) || isLayBet(type)) && betPoint === null) {
-      betPoint = betTypeToNumber(type)
-    }
-    // Hardways: extract number from type
-    if (isHardwayBet(type) && betPoint === null) {
-      betPoint = betTypeToNumber(type)
-    }
-    // Horn High: the "high" number rides on pointNumber. This sim plays the
-    // most common call — horn high yo (11) — unless a number is passed in.
-    if (type === 'hornHigh' && betPoint === null) {
-      betPoint = 11
     }
 
     // Hop bets are meaningless without a target total
@@ -200,9 +189,22 @@ export function useBetManager() {
       console.warn('Hop hard target must be 4, 6, 8, or 10')
       return null
     }
-    if (type === 'hopEasy' && betPoint !== null && ![3, 4, 10, 11].includes(betPoint)) {
-      console.warn('Hop easy target must be 3, 4, 10, or 11')
+    if (type === 'hopEasy' && betPoint !== null && ![3, 4, 10, 11].includes(betPoint) && !isHopCombo(betPoint)) {
+      console.warn('Hop easy target must be 3, 4, 10, 11 or a specific combination')
       return null
+    }
+
+    if (type === 'hornHigh' && ![2, 3, 11, 12].includes(betPoint!)) {
+      console.warn('Horn High number must be 2, 3, 11, or 12')
+      return null
+    }
+
+    // Chips on a spot that already holds a wager join it: one bet, paid once.
+    const vig = getUpfrontVig(type, amount, store.tableRules)
+    const stack = findStack(type, owner, betPoint, store.activeBets)
+    if (stack) {
+      store.raiseBet(stack.id, amount, vig)
+      return stack
     }
 
     const isContract = CONTRACT_BETS.includes(type)
@@ -223,7 +225,7 @@ export function useBetManager() {
     }
 
     // Buy bets on a vig-on-bet table pay their 5% on top of the wager
-    store.addBet(bet, getUpfrontVig(type, amount, store.tableRules))
+    store.addBet(bet, vig)
     return bet
   }
 
@@ -262,7 +264,7 @@ export function useBetManager() {
     if (!bet) return false
 
     // Only bets whose working flag the resolver honours can be called off;
-    // lay bets, don't-side odds, line bets and one-roll bets always work.
+    // don't-side odds, line bets and one-roll bets always work.
     if (!canToggleWorking(bet.type)) return false
 
     bet.isWorking = !bet.isWorking

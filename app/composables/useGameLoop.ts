@@ -1,5 +1,5 @@
 import type { DiceRoll, BetResolution, GamePhase } from '~/utils/betTypes'
-import { isPlaceBet, isBuyBet, isHardwayBet } from '~/utils/betTypes'
+import { isPlaceBet, isBuyBet, isLayBet, isHardwayBet } from '~/utils/betTypes'
 import {
   resolveRoll,
   transition,
@@ -99,9 +99,10 @@ export function useGameLoop() {
     if (newPhase === 'SEVEN_OUT') {
       store.sessionStats.pointsMissed++
 
-      // Every working bet already resolved on the 7. Anything still active
-      // was OFF — off bets are not at risk, so return them to their owners.
-      const offBets = store.activeBets.filter(b => b.status !== 'resolved')
+      // Every working bet already resolved on the 7. What is still here is
+      // either a Lay bet that just won and stays up, or a bet that was OFF —
+      // off bets are not at risk, so return them to their owners.
+      const offBets = store.activeBets.filter(b => b.status !== 'resolved' && !(isLayBet(b.type) && b.isWorking))
       for (const bet of offBets) {
         store.removeBet(bet.id, getUpfrontVig(bet.type, bet.amount, store.tableRules))
       }

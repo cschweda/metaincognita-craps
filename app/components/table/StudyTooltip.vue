@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { zoneDescriptions } from '~/utils/zoneDescriptions'
+import type { BetType } from '~/utils/betTypes'
+import { BET_TYPE_TO_ZONE } from '~/utils/betTypes'
+import { houseEdge } from '~/engine/edge'
+
+const store = useCrapsStore()
 
 const props = defineProps<{
   zoneId: string
@@ -10,12 +15,38 @@ const props = defineProps<{
   /** The game's own reason the bet is unavailable, when it has one. */
   reason?: string
   gamePhase: string
+  /** What a click on a number box would place. */
+  numberBetMode?: 'place' | 'buy' | 'lay'
 }>()
+
+const TRUE_ODDS: Record<string, string> = { 4: '2:1', 5: '3:2', 6: '6:5', 8: '6:5', 9: '3:2', 10: '2:1' }
+
+/** Description of the zone under the current table rules and Place/Buy/Lay choice. */
+const info = computed(() => {
+  const base = zoneDescriptions[props.zoneId]
+  const rules = store.tableRules
+  if (props.zoneId === 'field') {
+    return {
+      ...base!,
+      desc: `One-roll bet. Wins on 2, 3, 4, 9, 10, 11, 12. Loses on 5, 6, 7, 8. Pays even money, 2:1 on 2 and ${rules.fieldTwelvePayout}:1 on 12.`,
+      edge: formatPercent(houseEdge('field', rules))
+    }
+  }
+  const mode = props.numberBetMode ?? 'place'
+  const number = /^place(\d+)$/.exec(Object.entries(BET_TYPE_TO_ZONE).find(([, zone]) => zone === props.zoneId)?.[0] ?? '')?.[1]
+  if (!number || mode === 'place') return base
+  const edge = formatPercent(houseEdge(`${mode}${number}` as BetType, rules))
+  if (mode === 'buy') {
+    const when = rules.buyVigTiming === 'on_bet' ? 'up front' : 'only when you win'
+    return { name: `Buy ${number}`, desc: `Bet that ${number} rolls before 7, paid at true odds (${TRUE_ODDS[number]}). The house takes 5% of the bet, ${when}.`, edge }
+  }
+  const inverse = TRUE_ODDS[number]!.split(':').reverse().join(':')
+  return { name: `Lay ${number}`, desc: `Bet that a 7 rolls before ${number}, paid at true odds (${inverse}). The house takes 5% of what you win.`, edge }
+})
 
 /** Context-aware study explanation for this zone */
 const explanation = computed((): { title: string, body: string, status: string, edge: string } | null => {
-  const info = zoneDescriptions[props.zoneId]
-  if (!info) return null
+  if (!info.value) return null
 
   const hasBet = props.hasBetAmount > 0
   const phase = props.gamePhase
@@ -26,7 +57,7 @@ const explanation = computed((): { title: string, body: string, status: string, 
   } else if (props.disabled) {
     if (phase === 'COME_OUT' && ['come', 'dont-come', 'come-odds', 'dont-come-odds'].includes(props.zoneId)) {
       status = 'Only available during the point phase.'
-    } else if (phase === 'POINT_PHASE' && ['pass-line', 'dont-pass'].includes(props.zoneId)) {
+    } else if (phase === 'POINT_PHASE' && props.zoneId === 'dont-pass') {
       status = 'Only available on the come-out roll.'
     } else if (props.reason) {
       status = `Not available right now: ${props.reason}.`
@@ -34,14 +65,14 @@ const explanation = computed((): { title: string, body: string, status: string, 
       status = 'Not available right now.'
     }
   } else {
-    status = 'Available — click to place a bet.'
+    status = 'Available — leave Study mode to bet.'
   }
 
   return {
-    title: info.name,
-    body: info.desc,
+    title: info.value.name,
+    body: info.value.desc,
     status,
-    edge: info.edge
+    edge: info.value.edge
   }
 })
 </script>

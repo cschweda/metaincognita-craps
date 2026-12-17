@@ -5,6 +5,7 @@ import {
   isBuyBet,
   isLayBet,
   isHardwayBet,
+  isHopCombo,
   POINT_NUMBERS
 } from '../utils/betTypes'
 import { crapsConfig } from '../../craps.config'
@@ -61,13 +62,13 @@ export function getResolutionOrder(type: BetType): number {
  * Check if a bet is currently working given the game phase.
  */
 export function isBetWorking(bet: ActiveBet, _phase: GamePhase): boolean {
-  // Lay bets and don't-side odds are ALWAYS working
-  if (isLayBet(bet.type)) return true
+  // Don't-side odds are ALWAYS working
   if (bet.type === 'dontComeOdds' || bet.type === 'dontPassOdds') return true
   // These honor their working flag in every phase. Defaults are set at
   // placement and on phase transitions (getDefaultWorking); the flag is
   // the single source of truth here.
-  if (isPlaceBet(bet.type) || isBuyBet(bet.type) || isHardwayBet(bet.type)) return bet.isWorking
+  // (Lay bets work on every roll unless the player calls them off, MBS 3.4.11.)
+  if (isPlaceBet(bet.type) || isBuyBet(bet.type) || isLayBet(bet.type) || isHardwayBet(bet.type)) return bet.isWorking
   if (bet.type === 'passOdds' || bet.type === 'comeOdds') return bet.isWorking
   return true
 }
@@ -302,7 +303,7 @@ export function resolveSingleBet(
     return null
   }
 
-  // --- LAY BETS (always working) ---
+  // --- LAY BETS (working on every roll unless called off) ---
   if (isLayBet(type)) {
     const num = betTypeToNumber(type)
     if (num === null) return null
@@ -430,7 +431,11 @@ export function resolveSingleBet(
 
   if (type === 'hopEasy') {
     // Hop easy: wins on a specific non-hard combination (e.g., 3-1 for total 4).
-    if (!isHard && bet.pointNumber !== null && total === bet.pointNumber) {
+    const target = bet.pointNumber
+    const hit = target !== null && !isHard && (isHopCombo(target)
+      ? Math.min(roll.die1, roll.die2) * 10 + Math.max(roll.die1, roll.die2) === target
+      : total === target)
+    if (hit) {
       const payout = amount + applyRatio(amount, crapsConfig.payouts.hopEasy.win)
       return makeResolution(bet, 'win', payout, `Hop Easy ${total} wins!`)
     }

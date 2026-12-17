@@ -14,6 +14,10 @@ interface Props {
   disabledReasons?: Map<string, string>
   /** Zone the tutorial is pointing at; it glows until the player clicks it. */
   highlightZone?: string | null
+  /** What the Field pays on 12, printed on the felt. */
+  fieldTwelvePayout?: 2 | 3
+  /** What a click on a number box places — Study mode describes that bet. */
+  numberBetMode?: 'place' | 'buy' | 'lay'
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -24,7 +28,9 @@ const props = withDefaults(defineProps<Props>(), {
   studyMode: false,
   gamePhase: 'SETUP',
   disabledReasons: () => new Map<string, string>(),
-  highlightZone: null
+  highlightZone: null,
+  fieldTwelvePayout: 3,
+  numberBetMode: 'place'
 })
 
 /** State classes shared by every betting zone. */
@@ -546,7 +552,7 @@ const puckY = computed(() => {
           class="label-field-bonus"
         >2</text>
         <text
-          x="275"
+          x="315"
           y="290"
           class="label-field-num"
         >&bull; 3 &bull; 4 &bull; 9 &bull; 10 &bull; 11 &bull;</text>
@@ -565,7 +571,7 @@ const puckY = computed(() => {
           x="530"
           y="305"
           class="label-field-pay"
-        >pays 3 to 1</text>
+        >pays {{ fieldTwelvePayout }} to 1</text>
       </g>
 
       <!-- ==================== DON'T PASS BAR ==================== -->
@@ -1486,6 +1492,7 @@ const puckY = computed(() => {
       :disabled="isDisabled(studyHoveredZone)"
       :reason="disabledReasons.get(studyHoveredZone) ?? ''"
       :game-phase="gamePhase"
+      :number-bet-mode="numberBetMode"
     />
   </div>
 </template>

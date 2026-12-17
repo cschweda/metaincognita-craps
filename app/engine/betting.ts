@@ -193,17 +193,44 @@ export function getMinimumBet(type: BetType, tableRules: TableRules): number {
   return getPropUnit(tableRules) * (PROP_UNITS[type] ?? 1)
 }
 
-/**
- * Turn "the chip in my hand" into an amount this bet can take. Horn, Horn
- * High and C&E are split evenly across 4, 5 and 2 numbers, so they only come
- * in whole-dollar multiples of that; the chip is rounded UP to the next one
- * ($10 on the Horn becomes $12 — $3 a number). Other bets take the chip as is.
- */
-export function fitBetAmount(type: BetType, amount: number): number {
+/** Cents a bet must be a multiple of to be paid in full, if it matters. */
+function payoutStep(type: BetType): number | null {
   const units = PROP_UNITS[type]
-  if (!units) return amount
-  const step = units * 100
-  return Math.ceil(amount / step) * step
+  if (units) return units * 100
+  if (type === 'place6' || type === 'place8') return 600 // 7 to 6
+  if (isPlaceBet(type)) return 500 // 7 to 5 and 9 to 5
+  return null
+}
+
+/**
+ * Turn "the chip in my hand" into an amount this bet can take.
+ *
+ * Horn, Horn High and C&E are split evenly across 4, 5 and 2 numbers, and
+ * Place bets only pay in full on multiples of $6 (6/8) or $5 (the rest) — on
+ * any other amount the dealer keeps the breakage, which takes a $10 Place 6
+ * from 1.52% to 4.55%. So the chip is rounded UP until the whole wager,
+ * including the `existing` chips on that spot, comes out even. At the table
+ * maximum it rounds down instead. Other bets take the chip as is.
+ */
+export function fitBetAmount(type: BetType, amount: number, existing = 0, maxBet = Infinity): number {
+  const step = payoutStep(type)
+  if (!step) return amount
+  let total = Math.ceil((existing + amount) / step) * step
+  if (total > maxBet) total = Math.floor(maxBet / step) * step
+  // Nothing more fits: hand the chip back and let validation say why.
+  return total > existing ? total - existing : amount
+}
+
+/**
+ * The live wager that new chips on this spot would join. One spot holds one
+ * wager: three $10 chips on Place 6 are a $30 bet, paid as $30.
+ */
+export function findStack(
+  type: BetType, owner: string, pointNumber: number | null, activeBets: ActiveBet[]
+): ActiveBet | undefined {
+  return activeBets.find(b =>
+    b.owner === owner && b.type === type && b.pointNumber === pointNumber && isLive(b)
+  )
 }
 
 /**
@@ -221,7 +248,7 @@ export function staysUpAfterWin(type: BetType): boolean {
  * `isWorking` flag the resolver honours; everything else is always in action.
  */
 export function canToggleWorking(type: BetType): boolean {
-  return isPlaceBet(type) || isBuyBet(type) || isHardwayBet(type)
+  return isPlaceBet(type) || isBuyBet(type) || isLayBet(type) || isHardwayBet(type)
     || type === 'passOdds' || type === 'comeOdds'
 }
 

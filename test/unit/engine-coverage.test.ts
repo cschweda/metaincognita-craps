@@ -502,8 +502,13 @@ describe('resolveRoll – Lay bets', () => {
     expect(findResolution(res, bet.id)).toBeUndefined()
   })
 
-  it('is always working, even during come-out (unlike Place/Buy)', () => {
+  it('has no action when the player calls it off (MBS 3.4.11)', () => {
     const bet = makeBet({ type: 'lay4', pointNumber: 4, isWorking: false })
+    expect(resolveRoll(makeRoll(3, 4), [bet], 'POINT_PHASE', defaultTableRules, 8)).toEqual([])
+  })
+
+  it('works during the come-out unless called off (unlike Place/Buy)', () => {
+    const bet = makeBet({ type: 'lay4', pointNumber: 4, isWorking: true })
     const roll = makeRoll(3, 4) // total 7
     const res = resolveRoll(roll, [bet], 'COME_OUT', defaultTableRules, null)
     const r = findResolution(res, bet.id)!
