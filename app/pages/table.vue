@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { BetType } from '~/utils/betTypes'
-import { BET_TYPE_TO_ZONE } from '~/utils/betTypes'
+import { BET_TYPE_TO_ZONE, formatBetTarget, HOP_COMBOS } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 import { rollDice } from '~/engine/rng'
-import { canRemoveBet, fitBetAmount } from '~/engine/betting'
+import { canRemoveBet, findStack, fitBetAmount, isOddsType, listOddsRoom } from '~/engine/betting'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 
 const store = useCrapsStore()
@@ -80,7 +80,20 @@ let autoRollInterval: ReturnType<typeof setInterval> | null = null
 
 function startAutoRollTimer() {
   stopAutoRollTimer()
-  if (!autoRoll.value || !canRoll.value) return
+  if (!autoRoll.value || diceRolling.value || dialogOpen.value) return
+  if (heroIsOut.value) {
+    autoRoll.value = false
+    return
+  }
+  if (autoRebet.value && !studyMode.value) placeBets(betPlan.value)
+  if (!canRoll.value) return // resumes by itself: see the canRoll watcher
+  startAutoRollCountdown()
+}
+
+/** (Re)start the countdown without touching the bets. */
+function startAutoRollCountdown() {
+  stopAutoRollTimer()
+  if (!autoRoll.value || !canRoll.value || dialogOpen.value) return
   autoRollCountdown.value = autoRollSpeed.value
   autoRollInterval = setInterval(() => {
     autoRollCountdown.value -= 100
@@ -99,8 +112,18 @@ function stopAutoRollTimer() {
   autoRollCountdown.value = 0
 }
 
+// Put back whatever the last roll resolved before rolling again. Without it
+// auto-roll can only run until the hero's first line bet is decided.
+const autoRebet = ref(true)
+watch(autoRebet, (on) => {
+  if (on && autoRoll.value) startAutoRollTimer()
+})
+
 watch(autoRoll, (on) => {
-  if (!on) stopAutoRollTimer()
+  if (!on) return stopAutoRollTimer()
+  // Keep going with what is on the table; with an empty table, the last bets.
+  betPlan.value = store.heroBets.length > 0 ? [] : [...lastBetConfig.value]
+  startAutoRollTimer()
 })
 
 // All one-shot timers are tracked so leaving the table cancels them
@@ -120,36 +143,110 @@ const takeDownMode = ref(false)
 const studyMode = ref(false)
 watch(studyMode, (on) => {
   if (on) stopAutoRollTimer()
+  else if (autoRoll.value) startAutoRollTimer()
 })
 
 // ── Same Bet tracking ──
 // Hop and Horn High bets carry their target number on pointNumber; without it
 // a hop bet cannot be re-placed at all and a Horn High silently reverts to 11.
-const lastBetConfig = ref<Array<{ type: BetType, amount: number, target: number | null }>>([])
+interface PlannedBet { type: BetType, amount: number, target: number | null }
+const lastBetConfig = ref<PlannedBet[]>([])
+/**
+ * What auto-roll keeps in action. Unlike lastBetConfig it remembers bets that
+ * cannot go up right now (odds during a come-out), until they are taken down.
+ */
+const betPlan = ref<PlannedBet[]>([])
 const TARGETED_BETS: BetType[] = ['hopEasy', 'hopHard', 'hornHigh']
+const sameSpot = (a: PlannedBet, b: PlannedBet) => a.type === b.type && a.target === b.target
 
 function saveCurrentBets() {
-  lastBetConfig.value = store.activeBets
-    .filter(b => b.owner === 'hero' && b.status !== 'resolved')
-    .map(b => ({
-      type: b.type,
-      amount: b.amount,
-      target: TARGETED_BETS.includes(b.type) ? b.pointNumber : null
-    }))
+  const current = store.heroBets.map(b => ({
+    type: b.type,
+    amount: b.amount,
+    target: TARGETED_BETS.includes(b.type) ? b.pointNumber : null
+  }))
+  // Sitting a roll out does not forget the last bets.
+  if (current.length > 0) lastBetConfig.value = current
+  betPlan.value = [...betPlan.value.filter(p => !current.some(c => sameSpot(p, c))), ...current]
+}
+
+function forgetBet(type: BetType, target: number | null) {
+  const spot = { type, amount: 0, target: TARGETED_BETS.includes(type) ? target : null }
+  lastBetConfig.value = lastBetConfig.value.filter(p => !sameSpot(p, spot))
+  betPlan.value = betPlan.value.filter(p => !sameSpot(p, spot))
+}
+
+/** Bring each spot back up to its planned amount, skipping what does not fit. */
+function placeBets(plan: PlannedBet[]) {
+  for (const { type, amount, target } of plan) {
+    if (isOddsType(type)) {
+      for (const room of listOddsRoom(type, 'hero', store.activeBets, store.point, store.tableRules.oddsMultiple)) {
+        const missing = Math.min(amount - room.existing, room.remaining, store.hero?.bankroll ?? 0)
+        const whole = Math.floor(missing / 100) * 100
+        if (whole > 0) placeBet(type, whole, 'hero', room.point)
+      }
+      continue
+    }
+    // One Come bet at a time, and never top up a line bet after the point.
+    const live = store.heroBets.some(b => b.type === type)
+    if ((type === 'come' || type === 'dontCome') && live) continue
+    if ((type === 'pass' || type === 'dontPass') && store.phase !== 'COME_OUT') continue
+    const existing = store.heroBets
+      .filter(b => b.type === type && (target === null || b.pointNumber === target))
+      .reduce((sum, b) => sum + b.amount, 0)
+    const missing = amount - existing
+    if (missing > 0 && whyNot(type, missing, target) === null) placeBet(type, missing, 'hero', target)
+  }
 }
 
 function placeSameBet() {
-  if (lastBetConfig.value.length === 0) return
-  for (const prev of lastBetConfig.value) {
-    // Skip bets that are already active
-    const alreadyHas = store.activeBets.some(
-      b => b.owner === 'hero' && b.type === prev.type && b.status !== 'resolved'
-        && (prev.target === null || b.pointNumber === prev.target)
-    )
-    if (alreadyHas) continue
-    // placeBet validates against the current phase and skips what doesn't fit
-    placeBet(prev.type, prev.amount, 'hero', prev.target)
+  placeBets(lastBetConfig.value)
+}
+
+/** The table's reason for refusing a bet, or null if it would be accepted. */
+function whyNot(type: BetType, amount: number, target?: number | null): string | null {
+  const check = validateBet(type, amount, 'hero', {
+    phase: store.phase, point: store.point, activeBets: store.activeBets,
+    tableRules: store.tableRules, rollNumber: store.rollNumber,
+    dontBetRemovedThisCycle: store.dontBetRemovedThisCycle
+  }, target)
+  return check.valid ? null : check.reason || 'Not available right now'
+}
+
+/** What the selected chip comes to on this spot, given what is already there. */
+function chipFor(type: BetType, target: number | null = null): number {
+  const number = /^(?:place|buy|lay|hard)(\d+)$/.exec(type)?.[1]
+  const existing = findStack(type, 'hero', number ? Number(number) : target, store.activeBets)?.amount ?? 0
+  return fitBetAmount(type, store.selectedChipValue, existing, store.tableRules.maxBet)
+}
+
+/** Place a hero bet, saying why if the table refuses it. */
+function bet(type: BetType, amount: number, target?: number | null): boolean {
+  const placed = placeBet(type, amount, 'hero', target)
+  if (!placed) {
+    toast.add({
+      title: 'Bet not placed',
+      description: store.diceInAir
+        ? 'The dice are out — wait for the roll to land.'
+        : whyNot(type, amount, target) ?? 'Not available right now',
+      color: 'warning'
+    })
   }
+  // Give the player a full countdown to finish betting.
+  if (autoRoll.value) startAutoRollCountdown()
+  return placed !== null
+}
+
+function quickBet(type: 'pass' | 'come' | 'place6' | 'place8') {
+  if (studyMode.value || tutorialStep.value) return
+  bet(type, chipFor(type))
+}
+
+function undoLast() {
+  store.undoPlacement()
+}
+function undoAll() {
+  while (store.undoPlacement()) { /* newest first, so odds come off before their flat bet */ }
 }
 
 // ── Number boxes: Place, Buy or Lay ──
@@ -192,26 +289,26 @@ const disabledReasons = computed(() => {
   if (tutorialStep.value) return reasons
   for (const zoneId of Object.keys(ZONE_TO_BET_TYPE)) {
     const betType = betTypeForZone(zoneId)!
-    const validation = validateBet(betType, fitBetAmount(betType, store.selectedChipValue), 'hero', {
-      phase: store.phase, point: store.point, activeBets: store.activeBets,
-      tableRules: store.tableRules, rollNumber: store.rollNumber,
-      dontBetRemovedThisCycle: store.dontBetRemovedThisCycle
-    })
-    if (!validation.valid) reasons.set(zoneId, validation.reason || 'Not available right now')
+    const reason = whyNot(betType, chipFor(betType))
+    if (reason) reasons.set(zoneId, reason)
   }
   return reasons
 })
 
 const disabledZones = computed(() => new Set(disabledReasons.value.keys()))
 
-// ── Hop bet target picker ──
-const hopPicker = ref<{ open: boolean, type: 'hopEasy' | 'hopHard' }>({ open: false, type: 'hopHard' })
-const hopTargets = computed(() =>
-  hopPicker.value.type === 'hopHard' ? [4, 6, 8, 10] : [3, 4, 10, 11]
-)
-function placeHopBet(target: number) {
+// ── Number picker for Hop and Horn High bets ──
+type PickedBet = 'hopEasy' | 'hopHard' | 'hornHigh'
+const PICKER: Record<PickedBet, { title: string, description: string, targets: number[] }> = {
+  hopHard: { title: 'Hop Hard — pick the pair total', description: 'Wins only if the next roll is that exact pair. Pays 30 to 1.', targets: [4, 6, 8, 10] },
+  hopEasy: { title: 'Hop Easy — pick the two dice', description: 'Wins only if the next roll is that exact combination. Pays 15 to 1.', targets: HOP_COMBOS },
+  hornHigh: { title: 'Horn High — pick the high number', description: 'One unit on each of 2, 3, 11 and 12, plus an extra unit on your pick.', targets: [2, 3, 11, 12] }
+}
+const hopPicker = ref<{ open: boolean, type: PickedBet }>({ open: false, type: 'hopHard' })
+function placePickedBet(target: number) {
+  const { type } = hopPicker.value
   hopPicker.value.open = false
-  placeBet(hopPicker.value.type, fitBetAmount(hopPicker.value.type, store.selectedChipValue), 'hero', target)
+  bet(type, chipFor(type, target), target)
 }
 
 // ── Zone click: place or remove ──
@@ -231,31 +328,20 @@ function handleZoneClick(zoneId: string) {
         toast.add({ title: 'Cannot take down', description: removal.reason, color: 'warning' })
         return
       }
-      removeBet(bet.id)
+      if (removeBet(bet.id)) forgetBet(bet.type, bet.pointNumber)
     }
     return
   }
   const betType = betTypeForZone(zoneId)
   if (!betType) return
-  if (betType === 'hopEasy' || betType === 'hopHard') {
+  if (betType === 'hopEasy' || betType === 'hopHard' || betType === 'hornHigh') {
     hopPicker.value = { open: true, type: betType }
     if (autoRoll.value) stopAutoRollTimer()
     return
   }
   // Tutorial bets are always the table minimum, so its numbers hold whatever
   // chip happens to be selected.
-  const amount = tutorialStep.value ? store.tableRules.minBet : fitBetAmount(betType, store.selectedChipValue)
-  const placed = placeBet(betType, amount, 'hero')
-  if (!placed) {
-    const validation = validateBet(betType, amount, 'hero', {
-      phase: store.phase, point: store.point, activeBets: store.activeBets,
-      tableRules: store.tableRules, rollNumber: store.rollNumber,
-      dontBetRemovedThisCycle: store.dontBetRemovedThisCycle
-    })
-    toast.add({ title: 'Bet not placed', description: validation.reason || 'Not available right now', color: 'warning' })
-  }
-  // Pause auto-roll when hero interacts
-  if (autoRoll.value) stopAutoRollTimer()
+  bet(betType, tutorialStep.value ? store.tableRules.minBet : chipFor(betType))
 }
 
 // ── Roll logic ──
@@ -268,8 +354,12 @@ const heroHasLineBet = computed(() =>
 // (Requiring a line bet in every phase soft-locked the table: take down a
 // Don't Pass after the point and you could neither roll nor — since line
 // bets only go up on the come-out — ever place another one.)
+// A shooter who cannot cover a line bet but still has chips working (a Come
+// bet cannot be taken down) is let off: the crew throws the dice until those
+// bets are decided (MBS 3.12).
 const needsLineBet = computed(() =>
   store.phase === 'COME_OUT' && store.shooterSeat === 0 && !heroHasLineBet.value
+  && !((store.hero?.bankroll ?? 0) < store.tableRules.minBet && store.heroBets.length > 0)
 )
 
 const canRoll = computed(() =>
@@ -284,6 +374,35 @@ const heroIsOut = computed(() => {
   const hasBets = store.activeBets.some(b => b.owner === 'hero' && b.status !== 'resolved')
   return !hasBets && hero.bankroll < store.tableRules.minBet
 })
+
+// Anything that makes a roll possible again (a line bet, Study mode off)
+// restarts a waiting auto-roll.
+watch(canRoll, (can) => {
+  if (can && autoRoll.value && !autoRollInterval) startAutoRollCountdown()
+})
+
+const showNewGameConfirm = ref(false)
+/** A dialog is waiting for an answer: hold the dice. */
+const dialogOpen = computed(() => hopPicker.value.open || showNewGameConfirm.value)
+watch(dialogOpen, (open) => {
+  if (!autoRoll.value) return
+  if (open) stopAutoRollTimer()
+  else startAutoRollCountdown()
+})
+
+const autoWaiting = computed(() => autoRoll.value && needsLineBet.value && !diceRolling.value)
+
+/** Under 3.15 the shooter may give up the dice; here, between points. */
+const canPassDice = computed(() =>
+  heroIsShooting.value && store.phase === 'COME_OUT' && !store.diceInAir && store.bots.some(b => !b.isBusted)
+)
+function passDice() {
+  if (canPassDice.value) store.advanceShooter()
+}
+
+const rebuyAmount = computed(() =>
+  crapsConfig.stakes.find(s => s.minBet === store.tableRules.minBet)?.defaultBankroll ?? store.tableRules.minBet * 50
+)
 
 const rollBlockedReason = computed(() => {
   if (diceRolling.value) return 'Rolling...'
@@ -404,7 +523,6 @@ const currentShooterName = computed(() => {
 const heroIsShooting = computed(() => store.shooterSeat === 0)
 
 // ── New game ──
-const showNewGameConfirm = ref(false)
 function requestNewGame() {
   showNewGameConfirm.value = true
 }
@@ -430,14 +548,15 @@ function handleAdvisorBet(betType: BetType) {
       b => b.owner === 'hero' && b.type === lineType && b.status !== 'resolved'
     )
     if (!lineBet || !store.point) return
-    const multiples = crapsConfig.oddsMultiples[store.tableRules.oddsMultiple]
-    const maxMultiple = multiples?.[store.point] ?? 1
-    placeBet(betType, lineBet.amount * maxMultiple, 'hero')
+    // The most the table allows, or the bankroll covers
+    const room = listOddsRoom(betType, 'hero', store.activeBets, store.point, store.tableRules.oddsMultiple)[0]
+    const amount = Math.floor(Math.min(room?.remaining ?? 0, store.hero?.bankroll ?? 0) / 100) * 100
+    bet(betType, Math.max(amount, 100))
     return
   }
 
   // For all other bets, place at the currently selected chip value
-  placeBet(betType, fitBetAmount(betType, store.selectedChipValue), 'hero')
+  bet(betType, chipFor(betType))
 }
 </script>
 
@@ -453,9 +572,16 @@ function handleAdvisorBet(betType: BetType) {
         <span
           v-if="hero"
           class="text-xs font-mono"
-          :class="(hero.bankroll - hero.startingBankroll) >= 0 ? 'text-emerald-400' : 'text-red-400'"
+          :class="store.netFor(hero) >= 0 ? 'text-emerald-400' : 'text-red-400'"
+          title="Won or lost so far. Chips on the table still count as yours."
         >
-          ({{ (hero.bankroll - hero.startingBankroll) >= 0 ? '+' : '' }}{{ formatCents(hero.bankroll - hero.startingBankroll) }})
+          ({{ store.netFor(hero) >= 0 ? '+' : '' }}{{ formatCents(store.netFor(hero)) }})
+        </span>
+        <span
+          v-if="hero && store.onTable(hero.id) > 0"
+          class="text-xs text-neutral-400"
+        >
+          {{ formatCents(store.onTable(hero.id)) }} on the table
         </span>
         <span
           v-if="!heroIsShooting"
@@ -487,9 +613,22 @@ function handleAdvisorBet(betType: BetType) {
               ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
               : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
             :title="autoRoll ? 'Auto-roll ON — click to stop' : 'Auto-roll: automatically roll dice on a timer'"
-            @click="autoRoll = !autoRoll; if (autoRoll && canRoll) startAutoRollTimer()"
+            @click="autoRoll = !autoRoll"
           >
-            {{ autoRoll ? 'AUTO ●' : 'Auto' }}
+            {{ autoWaiting ? 'AUTO · needs a line bet' : autoRoll ? 'AUTO ●' : 'Auto' }}
+          </button>
+
+          <button
+            v-if="autoRoll"
+            class="text-[10px] px-2 py-0.5 rounded border transition-colors"
+            :class="autoRebet
+              ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
+              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+            :aria-pressed="autoRebet"
+            title="Re-bet: put your bets back up after each roll. Take a bet down to drop it."
+            @click="autoRebet = !autoRebet"
+          >
+            Re-bet {{ autoRebet ? 'on' : 'off' }}
           </button>
 
           <!-- Auto-roll speed selector -->
@@ -499,6 +638,9 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] bg-neutral-800 text-neutral-400 border border-neutral-700 rounded px-1 py-0.5"
             title="Time between auto-rolls"
           >
+            <option :value="200">
+              Fast
+            </option>
             <option :value="1000">
               1s
             </option>
@@ -577,6 +719,13 @@ function handleAdvisorBet(betType: BetType) {
             size="xs"
             color="warning"
             variant="solid"
+            :label="`Buy back in for ${formatCents(rebuyAmount)}`"
+            @click="store.rebuy(rebuyAmount)"
+          />
+          <UButton
+            size="xs"
+            color="warning"
+            variant="outline"
             label="New Game"
             @click="requestNewGame"
           />
@@ -594,6 +743,8 @@ function handleAdvisorBet(betType: BetType) {
               :puck-point="store.point"
               :study-mode="studyMode"
               :game-phase="store.phase"
+              :field-twelve-payout="store.tableRules.fieldTwelvePayout"
+              :number-bet-mode="numberBetMode"
               @zone-click="handleZoneClick"
             />
             <!-- Payout floating text -->
@@ -643,10 +794,15 @@ function handleAdvisorBet(betType: BetType) {
             :hero-is-shooting="heroIsShooting"
             :number-bet-mode="numberBetMode"
             :tutorial-focus="tutorialFocus"
+            :can-pass-dice="canPassDice"
             @update:number-bet-mode="numberBetMode = $event"
             @roll="handleRoll"
             @toggle-take-down="takeDownMode = !takeDownMode"
             @same-bet="placeSameBet"
+            @quick-bet="quickBet"
+            @undo="undoLast"
+            @clear="undoAll"
+            @pass-dice="passDice"
           />
         </div>
 
@@ -697,19 +853,19 @@ function handleAdvisorBet(betType: BetType) {
     <!-- Hop bet target picker -->
     <UModal
       v-model:open="hopPicker.open"
-      :title="hopPicker.type === 'hopHard' ? 'Hop Hard — pick the pair total' : 'Hop Easy — pick the total'"
-      description="One-roll bet on the next roll landing your number the chosen way."
+      :title="PICKER[hopPicker.type].title"
+      :description="PICKER[hopPicker.type].description"
     >
       <template #body>
         <div class="flex flex-wrap gap-2">
           <UButton
-            v-for="t in hopTargets"
+            v-for="t in PICKER[hopPicker.type].targets"
             :key="t"
-            :label="String(t)"
+            :label="formatBetTarget(hopPicker.type, t)"
             color="primary"
             variant="soft"
             size="lg"
-            @click="placeHopBet(t)"
+            @click="placePickedBet(t)"
           />
         </div>
       </template>

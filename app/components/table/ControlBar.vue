@@ -11,6 +11,7 @@ const props = defineProps<{
   hasSameBet: boolean
   heroIsShooting: boolean
   numberBetMode: 'place' | 'buy' | 'lay'
+  canPassDice?: boolean
   /**
    * Tutorial lock. `null`: normal play. Otherwise every shortcut is disabled
    * except the one the current step asks for ('roll' or 'odds'; 'none' = all).
@@ -24,6 +25,10 @@ const _emit = defineEmits<{
   'roll': []
   'toggle-take-down': []
   'same-bet': []
+  'quick-bet': [type: 'pass' | 'come' | 'place6' | 'place8']
+  'undo': []
+  'clear': []
+  'pass-dice': []
   'update:number-bet-mode': [mode: 'place' | 'buy' | 'lay']
 }>()
 
@@ -60,10 +65,6 @@ function placeOdds() {
   if (offer) placeBet(offer.type, offer.amount, 'hero', offer.point)
 }
 
-function quickBet(type: 'pass' | 'come' | 'place6' | 'place8') {
-  placeBet(type, store.selectedChipValue, 'hero')
-}
-
 const numberModes = [
   { key: 'place', label: 'Place', title: 'Number boxes take Place bets — pays 9:5, 7:5 or 7:6' },
   { key: 'buy', label: 'Buy', title: 'Number boxes take Buy bets — true odds, 5% vig' },
@@ -77,7 +78,8 @@ const phaseBadge = computed(() => {
   return { label: store.phase, color: 'bg-neutral-600' }
 })
 
-const canPlacePass = computed(() => store.phase === 'COME_OUT')
+// After the point a Pass Line bet can still be raised, just not started.
+const canPlacePass = computed(() => store.phase === 'COME_OUT' || store.heroBets.some(b => b.type === 'pass'))
 const canPlaceCome = computed(() => store.phase === 'POINT_PHASE')
 const canPlacePlace = computed(() => ['COME_OUT', 'POINT_PHASE'].includes(store.phase))
 
@@ -127,9 +129,9 @@ const rollTooltip = computed(() => {
         label="Pass"
         :disabled="!canPlacePass || locked"
         :class="canPlacePass ? 'cursor-pointer' : 'cursor-not-allowed'"
-        :title="canPlacePass ? 'Place minimum on Pass Line (1.41% edge)' : 'Only during Come-Out phase'"
+        :title="canPlacePass ? 'Put the selected chip on the Pass Line (1.41% edge)' : 'Only during Come-Out phase'"
         color="neutral"
-        @click="quickBet('pass')"
+        @click="$emit('quick-bet', 'pass')"
       />
       <UButton
         size="xs"
@@ -137,9 +139,9 @@ const rollTooltip = computed(() => {
         label="Come"
         :disabled="!canPlaceCome || locked"
         :class="canPlaceCome ? 'cursor-pointer' : 'cursor-not-allowed'"
-        :title="canPlaceCome ? 'Place minimum on Come (1.41% edge)' : 'Only during Point phase'"
+        :title="canPlaceCome ? 'Put the selected chip on Come (1.41% edge)' : 'Only during Point phase'"
         color="neutral"
-        @click="quickBet('come')"
+        @click="$emit('quick-bet', 'come')"
       />
       <UButton
         size="xs"
@@ -147,9 +149,9 @@ const rollTooltip = computed(() => {
         label="Pl 6"
         :disabled="!canPlacePlace || locked"
         :class="canPlacePlace ? 'cursor-pointer' : 'cursor-not-allowed'"
-        title="Place 6 — pays 7:6 (1.52% edge)"
+        title="Place 6 — pays 7:6 (1.52% edge). Rounded up to a multiple of $6."
         color="neutral"
-        @click="quickBet('place6')"
+        @click="$emit('quick-bet', 'place6')"
       />
       <UButton
         size="xs"
@@ -157,9 +159,9 @@ const rollTooltip = computed(() => {
         label="Pl 8"
         :disabled="!canPlacePlace || locked"
         :class="canPlacePlace ? 'cursor-pointer' : 'cursor-not-allowed'"
-        title="Place 8 — pays 7:6 (1.52% edge)"
+        title="Place 8 — pays 7:6 (1.52% edge). Rounded up to a multiple of $6."
         color="neutral"
-        @click="quickBet('place8')"
+        @click="$emit('quick-bet', 'place8')"
       />
       <UButton
         v-if="oddsOffer && (!locked || props.tutorialFocus === 'odds')"
@@ -207,6 +209,35 @@ const rollTooltip = computed(() => {
       :title="props.hasSameBet ? 'Re-place your previous bet configuration' : 'Roll at least once first'"
       color="neutral"
       @click="$emit('same-bet')"
+    />
+
+    <!-- Take back chips put down since the last roll -->
+    <UButton
+      size="xs"
+      variant="outline"
+      label="Undo"
+      :disabled="store.placements.length === 0 || store.diceInAir || locked"
+      title="Take back the last chip you put down"
+      color="neutral"
+      @click="$emit('undo')"
+    />
+    <UButton
+      size="xs"
+      variant="outline"
+      label="Clear"
+      :disabled="store.placements.length === 0 || store.diceInAir || locked"
+      title="Take back every chip put down since the last roll"
+      color="neutral"
+      @click="$emit('clear')"
+    />
+    <UButton
+      v-if="props.canPassDice && !locked"
+      size="xs"
+      variant="outline"
+      label="Pass Dice"
+      title="Let the next player shoot. You can then play without a line bet."
+      color="neutral"
+      @click="$emit('pass-dice')"
     />
 
     <!-- Take Down toggle -->

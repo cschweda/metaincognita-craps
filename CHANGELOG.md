@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Bet sizing
+- **Stacked chips are one bet.** Each chip on a spot used to be a separate bet with its own payout rounding, so three $10 chips on Place 6 won $33 instead of $35. Chips now join the bet already there, and table limits apply to the whole stack.
+- **Place bets are sized to pay in full.** The chips on offer could not make $6 or $12, so a Place 6 or 8 cost 9.09% at $5 or 4.55% at $10 while the table quoted 1.52%. The chip is now rounded up to the next $6 on the 6 and 8, or $5 on the other numbers.
+- **Line bets can be raised.** Pass and Don't Pass took a single chip. Both can now be built up on the come-out, and Pass can also be raised after the point (MBS 1.1.4).
+- **More amounts**: $1 chips at the $10 table, smaller chips at higher stakes, and a box for any whole-dollar amount.
+- **Undo and Clear** take back chips put down since the last roll. Undoing a Don't Pass does not count as removing it under MBS 3.16.1.
+
+### Auto-roll
+- **Auto-roll no longer stops when your line bet is decided.** A new Re-bet switch (on by default) puts your bets back up after each roll; taking a bet down drops it. With it off, auto-roll says it is waiting for a line bet and resumes when you make one. It also resumes after Study mode, a bet, or a dialog, all of which used to stop it for good. There is a new Fast speed.
+
+### Added
+- **Expected loss**: what the house edge predicts for the exact bets and amounts you made, next to your actual result, on the Session tab and Analysis page. Analysis also charts your net result.
+- **Pass the dice** between points, and **buy back in** when you are out of chips (a rebuy is not counted as winnings).
+- **Hop bets on any two-dice combination**, including 5 through 9, and **Horn High on 2, 3, 11 or 12**.
+- **Lay bets can be called off** (MBS 3.4.11).
+
+### Fixed
+- **Advisor odds winnings were inverted**: $30 in odds on a 4 was described as winning $15; it wins $60, which is what the table paid.
+- **Advisor advice for Don't Pass players**: it told them to hope for the point and to add Come bets. It now stays on their side, and its Lay Odds button places the full amount the table allows.
+- **Advisor and Study text**: the chance of making the point is no longer called a per-roll chance, the Field's payout on 12 and its edge follow the table rules (as does the felt), the combined edge with odds reflects the table's odds limit, and the "You hit the point!" explanation appears again.
+- **Same Bet** restored only the first chip of a stack.
+- **Stuck shooter**: losing a Don't Pass with a Come bet still up and no money for a line bet left no way to roll. The dice are now thrown until the remaining bets are decided (MBS 3.12).
+- **Chips on the table no longer show as losses** in the header and the Players tab.
+- **A winning Lay bet** was taken down on a seven-out; it now stays up, as it did on a come-out 7.
+- A seven-out 7 is red instead of green, the quick-bet buttons say why a bet was refused, Study mode describes Buy and Lay bets when they are selected, and the Field's numbers no longer overlap.
+
+### Dependencies
+- **Vite 8.3.8 → 8.4.4.** 8.3.8 was not affected by CVE-2026-140097 (GHSA-p4f5-76q4-ffq7).
+- **TipTap packages aligned at 3.33.1.** A mismatch left `pnpm dev` stuck on the loading screen after a clean install.
+
 ### Added
 
 - **The hub exit — a way back to the floor.** A gold **METAINCOGNITA** wordmark now sits at the far left of the top status bar on every route, linking to [metaincognita.com](https://metaincognita.com) — the floor where all nine Metaincognita games live. Until now the hub linked out to every game and not one of them linked home; a player deep in a session had no way back but the browser's back button. It is a real `<a href>`, opens in the **same tab** (an exit, not a side trip), is never hidden or gated, and **never confirms** — it destroys nothing, and the point is that you can always leave. Suite chrome, per METAINCOGNITA-GUIDELINES v1.2 §5.

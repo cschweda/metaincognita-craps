@@ -279,8 +279,8 @@ describe('which bets stay up, and which can be called off', () => {
   })
 
   it('only bets whose working flag is honoured can be toggled', () => {
-    for (const type of ['place6', 'buy4', 'hard8', 'passOdds', 'comeOdds'] as const) expect(canToggleWorking(type)).toBe(true)
-    for (const type of ['pass', 'come', 'lay4', 'dontPassOdds', 'dontComeOdds', 'field', 'big6'] as const) expect(canToggleWorking(type)).toBe(false)
+    for (const type of ['place6', 'buy4', 'lay4', 'hard8', 'passOdds', 'comeOdds'] as const) expect(canToggleWorking(type)).toBe(true)
+    for (const type of ['pass', 'come', 'dontPassOdds', 'dontComeOdds', 'field', 'big6'] as const) expect(canToggleWorking(type)).toBe(false)
   })
 })
 

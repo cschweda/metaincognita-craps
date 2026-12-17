@@ -37,6 +37,22 @@ const expectedProbs: Record<number, number> = {
   2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1
 }
 
+// Net result after each roll that decided one of the hero's bets
+const CHART = { w: 700, h: 160, pad: 8 }
+const trend = computed(() => {
+  const player = hero.value
+  if (!player || player.bankrollHistory.length < 2) return null
+  const data = player.bankrollHistory.map(v => v - player.startingBankroll)
+  const lo = Math.min(0, ...data)
+  const hi = Math.max(0, ...data)
+  const span = hi - lo || 1
+  const y = (v: number) => CHART.pad + (hi - v) / span * (CHART.h - 2 * CHART.pad)
+  return {
+    points: data.map((v, i) => `${(i / (data.length - 1) * CHART.w).toFixed(1)},${y(v).toFixed(1)}`).join(' '),
+    zero: y(0), lo, hi, count: data.length
+  }
+})
+
 // Bet type performance
 const betTypeEntries = computed(() => {
   return Object.entries(sessionStats.value.betTypeStats)
@@ -59,7 +75,7 @@ const betTypeEntries = computed(() => {
 
       <template v-if="hasSession">
         <!-- P&L Overview -->
-        <div class="rounded-xl bg-neutral-900/80 border border-neutral-800 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="rounded-xl bg-neutral-900/80 border border-neutral-800 p-5 grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div>
             <p class="text-[10px] uppercase tracking-widest text-neutral-500">
               Bankroll
@@ -81,6 +97,17 @@ const betTypeEntries = computed(() => {
           </div>
           <div>
             <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+              Expected P&amp;L
+            </p>
+            <p
+              class="text-xl font-mono text-neutral-200"
+              title="What the house edge on your bets predicts. The difference from your net P&L is luck."
+            >
+              {{ formatCents(-Math.round(sessionStats.expectedLoss)) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
               Total Wagered
             </p>
             <p class="text-xl font-mono text-neutral-200">
@@ -95,6 +122,47 @@ const betTypeEntries = computed(() => {
               {{ sessionStats.pointsEstablished > 0
                 ? Math.round((sessionStats.pointsMade / sessionStats.pointsEstablished) * 100) + '%'
                 : '--' }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Result over time -->
+        <div
+          v-if="trend"
+          class="rounded-xl bg-neutral-900/80 border border-neutral-800 overflow-hidden"
+        >
+          <div class="px-5 py-3 border-b border-neutral-800">
+            <h2 class="text-sm font-semibold text-neutral-300">
+              Net Result Over Time
+            </h2>
+          </div>
+          <div class="px-5 py-4">
+            <svg
+              :viewBox="`0 0 ${CHART.w} ${CHART.h}`"
+              class="w-full h-40"
+              preserveAspectRatio="none"
+              role="img"
+              :aria-label="`Net result over time, between ${formatCents(trend.lo)} and ${formatCents(trend.hi)}`"
+            >
+              <line
+                x1="0"
+                :x2="CHART.w"
+                :y1="trend.zero"
+                :y2="trend.zero"
+                stroke="#737373"
+                stroke-dasharray="4 4"
+                vector-effect="non-scaling-stroke"
+              />
+              <polyline
+                :points="trend.points"
+                fill="none"
+                stroke="#fbbf24"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+            <p class="text-[11px] text-neutral-400 pt-2">
+              High {{ formatCents(trend.hi) }}, low {{ formatCents(trend.lo) }}. Dashed line = break even. One step per roll that settled a bet (last {{ trend.count }}).
             </p>
           </div>
         </div>

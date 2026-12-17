@@ -6,6 +6,7 @@ const chipDenominations = computed(() => store.chipDenominations)
 const chipColors: Record<number, string> = {
   100: '#ffffff', // $1 white
   500: '#dc2626', // $5 red
+  1000: '#2563eb', // $10 blue
   2500: '#16a34a', // $25 green
   10000: '#1a1a1a', // $100 black
   50000: '#7c3aed', // $500 purple
@@ -34,6 +35,18 @@ function getTextColor(cents: number): string {
 function selectChip(value: number) {
   store.setSelectedChip(value)
 }
+
+const isCustom = computed(() => !chipDenominations.value.includes(store.selectedChipValue))
+
+/** Any whole-dollar amount, up to the table maximum. */
+function onCustomAmount(event: Event) {
+  const input = event.target as HTMLInputElement
+  const dollars = Math.floor(Number(input.value))
+  if (Number.isFinite(dollars) && dollars >= 1) {
+    store.setSelectedChip(Math.min(dollars * 100, store.tableRules.maxBet))
+  }
+  input.value = isCustom.value ? String(store.selectedChipValue / 100) : ''
+}
 </script>
 
 <template>
@@ -59,5 +72,24 @@ function selectChip(value: number) {
     >
       <span class="text-xs font-bold leading-none">{{ formatCents(denom) }}</span>
     </button>
+    <label
+      class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
+      :class="isCustom ? 'border-amber-400 text-amber-300' : 'border-neutral-700 text-neutral-400'"
+    >
+      <span>Other $</span>
+      <input
+        type="number"
+        inputmode="numeric"
+        min="1"
+        step="1"
+        :max="store.tableRules.maxBet / 100"
+        :value="isCustom ? store.selectedChipValue / 100 : ''"
+        placeholder="any"
+        aria-label="Custom bet amount in dollars"
+        class="w-16 bg-transparent font-mono text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
+        @change="onCustomAmount"
+        @keydown.enter="($event.target as HTMLInputElement).blur()"
+      >
+    </label>
   </div>
 </template>
