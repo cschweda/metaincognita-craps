@@ -56,6 +56,7 @@ export const useCrapsStore = defineStore('craps', {
       totalProfitLoss: 0,
       expectedLoss: 0,
       variance: 0,
+      fourthMoment: 0,
       biggestWin: 0,
       longestShooterRolls: 0,
       betTypeStats: {},
@@ -81,6 +82,9 @@ export const useCrapsStore = defineStore('craps', {
     // Guided tutorial: index of the current step, or null when not running.
     // Saved with the session, so a reload resumes the lesson where it was.
     tutorialStep: null as number | null,
+
+    // Profit/loss already written to the roll log
+    loggedProfitLoss: 0,
 
     // Challenge being played, and how it ended (null while undecided)
     challengeId: null as ChallengeId | null,
@@ -131,6 +135,8 @@ export const useCrapsStore = defineStore('craps', {
       tableRules: Partial<TableRules>
       bots: Array<{ name: string, strategy: string }>
       challengeId?: ChallengeId
+      /** Start the guided tutorial, whose dice are arranged. */
+      tutorial?: boolean
     }) {
       const stake = crapsConfig.stakes[config.stakeLevel - 1]!
 
@@ -183,7 +189,8 @@ export const useCrapsStore = defineStore('craps', {
       this.rollHistory = []
       this.dontBetRemovedThisCycle = new Set()
       this.diceInAir = false
-      this.tutorialStep = null
+      this.tutorialStep = config.tutorial ? 0 : null
+      this.loggedProfitLoss = 0
       this.challengeId = config.challengeId ?? null
       this.challengeResult = null
       this.placements = []
@@ -195,7 +202,8 @@ export const useCrapsStore = defineStore('craps', {
         totalWagered: 0,
         totalProfitLoss: 0,
         expectedLoss: 0,
-        variance: 0,
+        variance: config.tutorial ? null : 0,
+        fourthMoment: 0,
         biggestWin: 0,
         longestShooterRolls: 0,
         betTypeStats: {},
@@ -304,6 +312,8 @@ export const useCrapsStore = defineStore('craps', {
       const hero = this.hero
       if (!hero) return
       hero.bankroll += amount
+      // A challenge is played on one bankroll.
+      if (this.challengeId && !this.challengeResult) this.challengeResult = 'lost'
       hero.startingBankroll += amount
       // Shift the trend with it, or the buy-in would chart as a win.
       hero.bankrollHistory = hero.bankrollHistory.map(v => v + amount)
@@ -450,15 +460,20 @@ export const useCrapsStore = defineStore('craps', {
       this.dontBetRemovedThisCycle = new Set()
     },
 
-    /** Note on the roll log what the roll was thrown at and did for the hero. */
+    /**
+     * Note on the roll log what the roll was thrown at and what it did for the
+     * hero, including any commission paid since the last roll, so the log
+     * always adds up to the session's result.
+     */
     annotateRoll(point: number | null) {
       const roll = this.rollHistory[0]
       if (!roll) return
-      const mine = this.lastResolutions.filter(r => r.owner === 'hero')
       roll.point = point
-      if (mine.length === 0) return
-      roll.net = mine.reduce((sum, r) => sum + r.netGain, 0)
-      this.sessionStats.biggestWin = Math.max(this.sessionStats.biggestWin, roll.net)
+      const net = this.sessionStats.totalProfitLoss - this.loggedProfitLoss
+      this.loggedProfitLoss = this.sessionStats.totalProfitLoss
+      if (net === 0 && !this.lastResolutions.some(r => r.owner === 'hero')) return
+      roll.net = net
+      this.sessionStats.biggestWin = Math.max(this.sessionStats.biggestWin, net)
     },
 
     /** Settle the running challenge if the last roll decided it. The verdict is final. */
@@ -472,13 +487,16 @@ export const useCrapsStore = defineStore('craps', {
         busted: hero.isBusted,
         stats: this.sessionStats
       })
-      this.saveRecords()
+      if (this.challengeResult) this.saveRecords()
     },
 
-    /** Personal bests. The tutorial's dice are arranged, so it sets none. */
+    /** Personal bests. The tutorial's dice are arranged, so its session sets none. */
     saveRecords() {
-      if (this.phase === 'SETUP' || this.tutorialStep !== null || this.sessionStats.rollsWitnessed === 0) return
-      updateRecords(this.sessionStats, this.challengeResult === 'won' ? this.challengeId : null)
+      const { variance, rollsWitnessed } = this.sessionStats
+      const hero = this.hero
+      if (!hero || variance === null || rollsWitnessed === 0) return
+      const peak = Math.max(...hero.bankrollHistory) - hero.startingBankroll
+      updateRecords(this.sessionStats, peak, this.challengeResult === 'won' ? this.challengeId : null)
     },
 
     setStickmanCall(message: string, type: '' | 'natural' | 'craps' | 'point' | 'winner' | 'sevenout' | 'neutral') {
@@ -508,6 +526,7 @@ export const useCrapsStore = defineStore('craps', {
           selectedChipValue: this.selectedChipValue,
           dontBetRemovedThisCycle: [...this.dontBetRemovedThisCycle],
           tutorialStep: this.tutorialStep,
+          loggedProfitLoss: this.loggedProfitLoss,
           challengeId: this.challengeId,
           challengeResult: this.challengeResult
         }
@@ -544,6 +563,7 @@ export const useCrapsStore = defineStore('craps', {
         this.dontBetRemovedThisCycle = new Set(data.dontBetRemovedThisCycle)
         this.diceInAir = false
         this.placements = []
+        this.loggedProfitLoss = data.loggedProfitLoss
         this.challengeId = data.challengeId
         this.challengeResult = data.challengeResult
         // A step number from a build with a different script is meaningless.

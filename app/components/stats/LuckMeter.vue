@@ -45,8 +45,15 @@ const verdict = computed(() => {
       />
     </div>
     <p class="mt-2 text-neutral-300 leading-relaxed">
-      Your result beats about {{ share }}% of players making the same bets. Most (95%) would finish
+      Your result beats about {{ share }}% of players making exactly the same bets. Most (95%) would finish
       between {{ formatSignedCents(Math.round(report.low / 100) * 100) }} and {{ formatSignedCents(Math.round(report.high / 100) * 100) }}.
     </p>
   </section>
+  <p
+    v-else-if="store.sessionStats.variance"
+    class="rounded-lg bg-neutral-800/60 p-3 text-xs text-neutral-300 leading-relaxed"
+  >
+    <strong class="text-neutral-200">Luck:</strong> too early to say. The meter appears once enough bets
+    have been decided. Longshots and big jumps in bet size take longer to even out.
+  </p>
 </template>

@@ -10,6 +10,15 @@ All notable changes to this project will be documented in this file.
 - **Seven-out moment**: who shot, how many rolls and points, and what the hand did for you. Long hands get a "Hot hand" badge.
 - **Table sounds**, off until you switch them on.
 
+### Math review
+- **The luck meter waits until it can be right.** Its percentile assumed a bell curve from the first roll, so one lost Any 7 "beat 33% of players" (really none). It now appears once the bets made support it, and is then within about 5 points.
+- **The advisor's bankroll warning counts what each bet really does on a 7.** It used to add up everything on the table, including Lay and Come bets that win on one.
+- The advisor's odds advice never names more than your bankroll covers.
+- Buying back in ends a challenge, and a bankroll too small to bet ends it at once.
+- **Survive is a real challenge**: 200 rolls on $100. The old 100 rolls on $200 was almost impossible to lose with $10 Pass bets; this is won about 78% of the time that way, and 21% with max odds.
+- Personal bests ignore the tutorial's arranged dice, and record the furthest you were ahead.
+- History and the hand summary include Buy commissions paid up front.
+
 ### Luck, goals and phones
 - **Luck meter** (Session tab and Analysis): how your result compares with other players making the same bets, and the range 95% of them would land in. It accounts for bets that win and lose together.
 - **Challenges**: Survive, Double up and Sharp player, plus personal bests and a session recap when you leave.

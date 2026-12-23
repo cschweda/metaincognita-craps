@@ -83,9 +83,9 @@ function startTutorial() {
     bankroll: TUTORIAL_BANKROLL,
     stakeLevel: TUTORIAL_STAKE_LEVEL,
     tableRules: {},
-    bots: []
+    bots: [],
+    tutorial: true
   })
-  store.tutorialStep = 0
   router.push('/table')
 }
 </script>
@@ -220,7 +220,7 @@ function startTutorial() {
           v-if="records.longestHand > 0"
           class="text-sm text-neutral-300"
         >
-          Personal bests: longest hand {{ records.longestHand }} rolls, biggest win on one roll {{ formatCents(records.biggestWin) }}, best session {{ formatCents(records.bestSession) }}.
+          Personal bests: longest hand {{ records.longestHand }} rolls, biggest win on one roll {{ formatCents(records.biggestWin) }}, furthest ahead {{ formatCents(records.furthestAhead) }}.
         </p>
       </section>
 

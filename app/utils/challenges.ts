@@ -25,7 +25,7 @@ export interface Challenge {
   judge: (v: ChallengeView) => ChallengeResult | null
 }
 
-const SURVIVE_ROLLS = 100
+const SURVIVE_ROLLS = 200
 const DOUBLE_ROLLS = 200
 const SHARP_WAGER = 200000
 const SHARP_COST = 0.01
@@ -35,10 +35,10 @@ export const CHALLENGES: Challenge[] = [
   {
     id: 'survive',
     title: 'Survive',
-    goal: 'Last 100 rolls on $200 at a $10 table.',
+    goal: 'Last 200 rolls on $100 at a $10 table.',
     lesson: 'Bet size against bankroll decides how long you play.',
     stakeLevel: 2,
-    bankroll: 20000,
+    bankroll: 10000,
     progress: v => `Roll ${Math.min(v.stats.rollsWitnessed, SURVIVE_ROLLS)} of ${SURVIVE_ROLLS}`,
     judge: v => v.busted ? 'lost' : v.stats.rollsWitnessed >= SURVIVE_ROLLS ? 'won' : null
   },

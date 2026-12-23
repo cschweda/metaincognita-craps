@@ -26,6 +26,8 @@ export interface PersistedSession {
   dontBetRemovedThisCycle: string[]
   /** Step of the guided tutorial in progress, or null. */
   tutorialStep: number | null
+  /** Profit/loss already written to the roll log. */
+  loggedProfitLoss: number
   challengeId: ChallengeId | null
   challengeResult: ChallengeResult | null
 }
@@ -179,7 +181,8 @@ function parseSessionStats(v: unknown, rules: TableRules): SessionStats | null {
     rollsWitnessed, pointsEstablished, pointsMade, pointsMissed,
     totalWagered, totalProfitLoss, longestShooterRolls, betTypeStats, bankrollHistory,
     // Variance cannot be reconstructed for a session that did not track it.
-    variance: isAmount(v.variance) ? v.variance : rollsWitnessed === 0 ? 0 : null,
+    variance: isAmount(v.variance) && isAmount(v.fourthMoment) ? v.variance : null,
+    fourthMoment: isAmount(v.fourthMoment) ? v.fourthMoment : 0,
     biggestWin: isCount(v.biggestWin) ? v.biggestWin : 0,
     // Sessions saved before this was tracked: estimate it from what was wagered.
     expectedLoss: isAmount(v.expectedLoss)
@@ -240,6 +243,7 @@ export function parseSession(data: unknown): PersistedSession | null {
     sessionStats,
     selectedChipValue: isCount(chip) && chip >= 1 ? chip : tableRules.minBet,
     tutorialStep: isCount(data.tutorialStep) ? data.tutorialStep : null,
+    loggedProfitLoss: isInt(data.loggedProfitLoss) ? data.loggedProfitLoss : sessionStats.totalProfitLoss,
     challengeId: typeof data.challengeId === 'string' ? findChallenge(data.challengeId)?.id ?? null : null,
     challengeResult: data.challengeResult === 'won' || data.challengeResult === 'lost' ? data.challengeResult : null,
     dontBetRemovedThisCycle: removed.filter((key): key is string => {

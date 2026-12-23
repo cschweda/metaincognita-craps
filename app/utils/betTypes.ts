@@ -107,8 +107,13 @@ export interface SessionStats {
   totalProfitLoss: number
   /** What the house edge says this action should have cost, in cents. */
   expectedLoss: number
-  /** Variance of the result in cents squared; null in sessions begun before it was tracked. */
+  /**
+   * Variance of the result in cents squared. Null when luck cannot be judged:
+   * the tutorial's arranged dice, or a session begun before this was tracked.
+   */
   variance: number | null
+  /** Sum of the fourth central moments of each roll, in cents to the fourth. */
+  fourthMoment: number
   /** Most won on a single roll, in cents. */
   biggestWin: number
   longestShooterRolls: number
