@@ -7,7 +7,7 @@ const chipColors: Record<number, string> = {
   100: '#ffffff', // $1 white
   500: '#dc2626', // $5 red
   1000: '#2563eb', // $10 blue
-  2500: '#16a34a', // $25 green
+  2500: '#15803d', // $25 green
   10000: '#1a1a1a', // $100 black
   50000: '#7c3aed', // $500 purple
   100000: '#ea580c', // $1000 orange
@@ -86,7 +86,7 @@ function onCustomAmount(event: Event) {
         :value="isCustom ? store.selectedChipValue / 100 : ''"
         placeholder="any"
         aria-label="Custom bet amount in dollars"
-        class="w-16 bg-transparent font-mono text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
+        class="w-16 bg-transparent font-mono text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
         @change="onCustomAmount"
         @keydown.enter="($event.target as HTMLInputElement).blur()"
       >

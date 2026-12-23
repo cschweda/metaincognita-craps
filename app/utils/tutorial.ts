@@ -231,7 +231,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     title: 'Three — the Field wins',
     body: [
       'Paid even money and handed back. Your other bets did not care about a 3.',
-      'The right-hand side of the table is full of one-roll bets like this — Any 7, Horn, Hardways, Yo. They pay big because they rarely hit, and they carry edges of 9% to almost 17%. Regulars call them sucker bets.'
+      'The right-hand side of the table is full of long shots. Any 7, Horn and Yo are one-roll bets like this one; Hardways stay up until they win or lose. They pay big because they rarely hit, and they carry edges of 9% to almost 17%. Regulars call them sucker bets.'
     ],
     action: 'Press Continue.',
     task: { kind: 'next' },

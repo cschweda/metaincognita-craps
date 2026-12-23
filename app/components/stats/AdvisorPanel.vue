@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BetType } from '~/utils/betTypes'
-import { formatBetTarget } from '~/utils/betTypes'
+import { betTypeLabel, formatBetTarget } from '~/utils/betTypes'
 import { formatCents, formatPercent } from '~/utils/format'
 import { canToggleWorking } from '~/engine/betting'
 import { crapsConfig } from '~~/craps.config'
@@ -129,21 +129,6 @@ function priorityBorder(p: string): string {
     default: return 'border-neutral-600/40'
   }
 }
-
-function betTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    pass: 'Pass Line', dontPass: 'Don\'t Pass', come: 'Come', dontCome: 'Don\'t Come',
-    passOdds: 'Pass Odds', dontPassOdds: 'DP Odds', comeOdds: 'Come Odds', dontComeOdds: 'DC Odds',
-    place4: 'Place 4', place5: 'Place 5', place6: 'Place 6', place8: 'Place 8', place9: 'Place 9', place10: 'Place 10',
-    buy4: 'Buy 4', buy5: 'Buy 5', buy6: 'Buy 6', buy8: 'Buy 8', buy9: 'Buy 9', buy10: 'Buy 10',
-    lay4: 'Lay 4', lay5: 'Lay 5', lay6: 'Lay 6', lay8: 'Lay 8', lay9: 'Lay 9', lay10: 'Lay 10',
-    field: 'Field', hard4: 'Hard 4', hard6: 'Hard 6', hard8: 'Hard 8', hard10: 'Hard 10',
-    any7: 'Any 7', anyCraps: 'Any Craps', aces: 'Aces', boxcars: 'Boxcars',
-    aceDeuce: 'Ace-Deuce', yo: 'Yo', crapsEleven: 'C&E', horn: 'Horn', hornHigh: 'Horn High',
-    hopEasy: 'Hop Easy', hopHard: 'Hop Hard', big6: 'Big 6', big8: 'Big 8'
-  }
-  return labels[type] ?? type
-}
 </script>
 
 <template>
@@ -156,7 +141,7 @@ function betTypeLabel(type: string): string {
         class="flex-1 py-2 px-2 text-xs font-medium transition-colors"
         :class="activeTab === tab.key
           ? 'text-emerald-400 border-b-2 border-emerald-400 bg-neutral-800/50'
-          : 'text-neutral-500 hover:text-neutral-300'"
+          : 'text-neutral-400 hover:text-neutral-300'"
         @click="activeTab = tab.key"
       >
         {{ tab.label }}
@@ -192,26 +177,26 @@ function betTypeLabel(type: string): string {
             v-if="store.currentRoll.isHard && [4, 6, 8, 10].includes(store.currentRoll.total)"
             class="text-amber-400 text-[10px]"
           >(hard)</span>
-          <span class="ml-auto text-neutral-500 text-[10px]">
+          <span class="ml-auto text-neutral-400 text-[10px]">
             {{ store.isComingOut ? 'Come Out' : store.point ? `Point: ${store.point}` : '' }}
           </span>
         </div>
         <div
           v-else-if="store.phase !== 'SETUP'"
-          class="bg-neutral-800/60 rounded-lg px-3 py-2 text-center text-neutral-500 text-xs"
+          class="bg-neutral-800/60 rounded-lg px-3 py-2 text-center text-neutral-400 text-xs"
         >
           {{ store.isComingOut ? 'Come-Out Roll — place your bets!' : `Point is ${store.point}` }}
         </div>
 
         <div
           v-if="recommendations.length === 0"
-          class="text-neutral-500 text-xs italic py-4 text-center"
+          class="text-neutral-400 text-xs italic py-4 text-center"
         >
           No recommendations right now. Place some bets!
         </div>
         <div
-          v-for="rec in recommendations"
-          :key="`${rec.action}-${rec.detail.join('|')}`"
+          v-for="(rec, i) in recommendations"
+          :key="`${i}-${rec.action}`"
           class="rounded-lg border p-3"
           :class="priorityBorder(rec.priority)"
         >
@@ -269,7 +254,7 @@ function betTypeLabel(type: string): string {
           <!-- House edge badge -->
           <p
             v-if="rec.houseEdge !== undefined"
-            class="mt-1.5 text-neutral-500 text-[10px]"
+            class="mt-1.5 text-neutral-400 text-[10px]"
           >
             House edge: {{ rec.houseEdge === 0 ? '0% (true odds — best bet in the casino!)' : formatPercent(rec.houseEdge) }}
           </p>
@@ -286,7 +271,7 @@ function betTypeLabel(type: string): string {
           v-if="store.currentRoll"
           class="bg-neutral-800/80 rounded-lg p-3 text-center"
         >
-          <div class="text-neutral-500 text-[10px] uppercase tracking-wider mb-1">
+          <div class="text-neutral-400 text-[10px] uppercase tracking-wider mb-1">
             Last Roll
           </div>
           <div class="flex items-center justify-center gap-3">
@@ -294,11 +279,11 @@ function betTypeLabel(type: string): string {
               <span class="inline-flex items-center justify-center w-8 h-8 rounded bg-white text-black font-bold text-sm border border-neutral-300">
                 {{ store.currentRoll.die1 }}
               </span>
-              <span class="text-neutral-500 text-xs">+</span>
+              <span class="text-neutral-400 text-xs">+</span>
               <span class="inline-flex items-center justify-center w-8 h-8 rounded bg-white text-black font-bold text-sm border border-neutral-300">
                 {{ store.currentRoll.die2 }}
               </span>
-              <span class="text-neutral-500 text-xs">=</span>
+              <span class="text-neutral-400 text-xs">=</span>
               <span
                 class="inline-flex items-center justify-center w-9 h-9 rounded-full font-bold text-lg"
                 :class="{
@@ -331,7 +316,7 @@ function betTypeLabel(type: string): string {
           <span class="text-neutral-400 text-xs">Point</span>
           <div class="flex items-center gap-2">
             <span class="text-amber-400 font-bold text-lg">{{ store.point }}</span>
-            <span class="text-neutral-500 text-[10px]">
+            <span class="text-neutral-400 text-[10px]">
               {{ { 4: '3 ways (33%)', 5: '4 ways (40%)', 6: '5 ways (45%)', 8: '5 ways (45%)', 9: '4 ways (40%)', 10: '3 ways (33%)' }[store.point] }}
             </span>
           </div>
@@ -340,7 +325,7 @@ function betTypeLabel(type: string): string {
         <!-- Quick stats -->
         <div class="grid grid-cols-2 gap-2">
           <div class="bg-neutral-800/60 rounded-lg p-2">
-            <div class="text-neutral-500 text-xs">
+            <div class="text-neutral-400 text-xs">
               Rolls
             </div>
             <div class="text-neutral-100 font-mono font-bold">
@@ -348,7 +333,7 @@ function betTypeLabel(type: string): string {
             </div>
           </div>
           <div class="bg-neutral-800/60 rounded-lg p-2">
-            <div class="text-neutral-500 text-xs">
+            <div class="text-neutral-400 text-xs">
               P&L
             </div>
             <div
@@ -362,7 +347,7 @@ function betTypeLabel(type: string): string {
             class="bg-neutral-800/60 rounded-lg p-2"
             title="What the house edge on your bets predicts. The difference between this and your actual result is luck."
           >
-            <div class="text-neutral-500 text-xs">
+            <div class="text-neutral-400 text-xs">
               Expected
             </div>
             <div class="text-neutral-100 font-mono">
@@ -370,7 +355,7 @@ function betTypeLabel(type: string): string {
             </div>
           </div>
           <div class="bg-neutral-800/60 rounded-lg p-2">
-            <div class="text-neutral-500 text-xs">
+            <div class="text-neutral-400 text-xs">
               Wagered
             </div>
             <div class="text-neutral-100 font-mono">
@@ -378,7 +363,7 @@ function betTypeLabel(type: string): string {
             </div>
           </div>
           <div class="bg-neutral-800/60 rounded-lg p-2">
-            <div class="text-neutral-500 text-xs">
+            <div class="text-neutral-400 text-xs">
               Points
             </div>
             <div class="text-neutral-100 font-mono">
@@ -407,7 +392,7 @@ function betTypeLabel(type: string): string {
                     : '2px'
                 }"
               />
-              <span class="text-neutral-500 text-[9px] mt-0.5">{{ total }}</span>
+              <span class="text-neutral-400 text-[9px] mt-0.5">{{ total }}</span>
             </div>
           </div>
         </div>
@@ -471,7 +456,7 @@ function betTypeLabel(type: string): string {
                 <span class="text-neutral-200 text-xs font-medium">{{ betTypeLabel(bet.type) }}</span>
                 <span
                   v-if="bet.pointNumber"
-                  class="text-neutral-500 text-xs"
+                  class="text-neutral-400 text-xs"
                 >({{ formatBetTarget(bet.type, bet.pointNumber) }})</span>
               </div>
               <div class="flex items-center gap-2">
@@ -497,13 +482,13 @@ function betTypeLabel(type: string): string {
               </div>
             </div>
           </div>
-          <p class="text-neutral-600 text-[10px] mt-1.5 leading-snug">
+          <p class="text-neutral-400 text-[10px] mt-1.5 leading-snug">
             Place, Buy, Lay, Hardway and odds bets can be called OFF. All but Lay bets switch off by themselves on a come-out roll.
           </p>
         </div>
         <div
           v-else
-          class="text-neutral-500 text-xs italic py-2 text-center"
+          class="text-neutral-400 text-xs italic py-2 text-center"
         >
           No active bets
         </div>
@@ -528,7 +513,7 @@ function betTypeLabel(type: string): string {
                   {{ stats.netProfitLoss >= 0 ? '+' : '' }}{{ formatCents(stats.netProfitLoss) }}
                 </span>
               </div>
-              <div class="flex items-center gap-2 mt-0.5 text-neutral-500 text-[10px]">
+              <div class="flex items-center gap-2 mt-0.5 text-neutral-400 text-[10px]">
                 <span>{{ stats.won }}W / {{ stats.lost }}L{{ stats.pushed ? ` / ${stats.pushed}P` : '' }}</span>
                 <span>&middot;</span>
                 <span>{{ formatCents(stats.totalWagered) }} wagered</span>
@@ -576,7 +561,7 @@ function betTypeLabel(type: string): string {
         v-if="activeTab === 'players'"
         class="p-3 space-y-2"
       >
-        <p class="text-neutral-500 text-[11px] leading-snug">
+        <p class="text-neutral-400 text-[11px] leading-snug">
           Every other player sticks to one betting system, mechanically. Watch the bankrolls: a system changes how bumpy the ride is, never the house edge.
         </p>
         <div
@@ -601,7 +586,7 @@ function betTypeLabel(type: string): string {
               >BUSTED</span>
             </span>
           </div>
-          <p class="text-neutral-500 text-[10px]">
+          <p class="text-neutral-400 text-[10px]">
             {{ seat.system }}
           </p>
           <div class="flex items-end justify-between gap-2 mt-1">
@@ -611,7 +596,7 @@ function betTypeLabel(type: string): string {
                 class="font-mono text-[11px] ml-1"
                 :class="seat.net >= 0 ? 'text-emerald-400' : 'text-red-400'"
               >({{ seat.net >= 0 ? '+' : '' }}{{ formatCents(seat.net) }})</span>
-              <p class="text-neutral-500 text-[10px]">
+              <p class="text-neutral-400 text-[10px]">
                 {{ seat.betCount > 0 ? `${formatCents(seat.onTable)} on the table in ${seat.betCount} bet${seat.betCount === 1 ? '' : 's'}` : 'No bets on the table' }}
               </p>
             </div>

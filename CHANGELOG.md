@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed (December audit)
+- **Space rolls the dice again after a mouse click on a button.** It used to press that button a second time, so clicking Pass and then Space raised the bet.
+- **The advisor bets the amount it names.** "Bet $10" used to put down whatever chip was selected.
+- **Taking down a Don't Pass or Don't Come after its point is charged properly** in expected loss (it costs 13.9% of the bet on average, and was counted as almost free). The table also warns you first.
+- **Side panel tabs work on phones and tablets**; the header used to cover them.
+- The ON puck and Place chips no longer hide the number and payout, a repeated stickman call shows again, small grey text meets AA contrast, and Analysis uses proper bet names.
+
 ### Bet sizing
 - **Stacked chips are one bet.** Each chip on a spot used to be a separate bet with its own payout rounding, so three $10 chips on Place 6 won $33 instead of $35. Chips now join the bet already there, and table limits apply to the whole stack.
 - **Place bets are sized to pay in full.** The chips on offer could not make $6 or $12, so a Place 6 or 8 cost 9.09% at $5 or 4.55% at $10 while the table quoted 1.52%. The chip is now rounded up to the next $6 on the 6 and 8, or $5 on the other numbers.

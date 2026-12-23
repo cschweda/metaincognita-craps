@@ -30,6 +30,12 @@ export function useAdvisor() {
   /** Config stores fractions (0.01414); the advisor displays percents (1.41). */
   const pct = (edge: number) => +(edge * 100).toFixed(2)
 
+  /** What a "DO THIS" flat bet puts down: the selected chip, kept within the table minimum and the bankroll. */
+  function advisorBetAmount(): number {
+    const min = store.tableRules.minBet
+    return Math.max(min, Math.min(store.selectedChipValue, store.hero?.bankroll ?? 0))
+  }
+
   function getRecommendations(): Recommendation[] {
     const recs: Recommendation[] = []
     const phase = store.phase as GamePhase
@@ -38,7 +44,8 @@ export function useAdvisor() {
     const hero = store.hero
     if (!hero) return recs
 
-    const min = store.tableRules.minBet
+    const stake = advisorBetAmount()
+    const rollButton = store.shooterSeat === 0 ? 'Shoot' : 'Roll'
     const hasPass = heroBets.some(b => b.type === 'pass')
     const hasDontPass = heroBets.some(b => b.type === 'dontPass')
     const passBet = heroBets.find(b => b.type === 'pass')
@@ -130,13 +137,13 @@ export function useAdvisor() {
       if (!hasPass && !hasDontPass) {
         recs.push({
           action: 'Place a bet on the Pass Line',
-          where: `Click the large "PASS LINE" area at the bottom of the table to bet ${fc(min)}.`,
+          where: `Click the large "PASS LINE" area at the bottom of the table to bet ${fc(stake)}.`,
           betType: 'pass',
           detail: [
             'The Pass Line is the most common bet in craps. You\'re betting WITH the shooter — when the shooter wins, you win.',
             `On this "come-out" roll, three things can happen:`,
-            `7 or 11 = You WIN immediately! You get your ${fc(min)} bet back plus ${fc(min)} in winnings.`,
-            `2, 3, or 12 = You LOSE your ${fc(min)} bet. (This is called "craps.")`,
+            `7 or 11 = You WIN immediately! You get your ${fc(stake)} bet back plus ${fc(stake)} in winnings.`,
+            `2, 3, or 12 = You LOSE your ${fc(stake)} bet. (This is called "craps.")`,
             `Any other number (4, 5, 6, 8, 9, 10) = That number becomes "the point." The game continues and you need the shooter to roll that number again before rolling a 7.`,
             `The house edge is just 1.41% — meaning the casino keeps about $1.41 for every $100 you bet over time. This is one of the best bets in any casino.`
           ],
@@ -145,7 +152,7 @@ export function useAdvisor() {
         })
         recs.push({
           action: 'Or bet on Don\'t Pass (the opposite)',
-          where: `Click the "DON'T PASS BAR" area just above the Pass Line to bet ${fc(min)}.`,
+          where: `Click the "DON'T PASS BAR" area just above the Pass Line to bet ${fc(stake)}.`,
           betType: 'dontPass',
           detail: [
             'Don\'t Pass is the opposite of the Pass Line — you\'re betting AGAINST the shooter.',
@@ -161,7 +168,7 @@ export function useAdvisor() {
       } else {
         recs.push({
           action: 'Ready to roll!',
-          where: 'Click the green "Roll Dice" button below the table.',
+          where: `Click the green "${rollButton}" button below the table.`,
           betType: null,
           detail: hasPass
             ? [
@@ -230,7 +237,7 @@ export function useAdvisor() {
       if (hasDontPass && !hasPass && hasDontPassOdds && dontComeCount < 2 && !pendingDontCome) {
         recs.push({
           action: 'Place a Don\'t Come bet for more action',
-          where: `Click the "DON'T COME BAR" area above Come to bet ${fc(min)}.`,
+          where: `Click the "DON'T COME BAR" area above Come to bet ${fc(stake)}.`,
           betType: 'dontCome',
           detail: [
             'A Don\'t Come bet is a new Don\'t Pass bet made during the point phase, so it stays on the same side as the bet you already have.',
@@ -243,7 +250,7 @@ export function useAdvisor() {
       if (hasPass && hasPassOdds && comeCount < 2 && !pendingCome) {
         recs.push({
           action: 'Place a Come bet for more action',
-          where: `Click the large "COME" area in the center of the table to bet ${fc(min)}.`,
+          where: `Click the large "COME" area in the center of the table to bet ${fc(stake)}.`,
           betType: 'come',
           detail: [
             `A Come bet works exactly like a new Pass Line bet, but you can place it during the point phase.`,
@@ -260,7 +267,7 @@ export function useAdvisor() {
       if (recs.filter(r => !r.priority.startsWith('result')).length === 0) {
         recs.push({
           action: `Point is ${point} — roll the dice`,
-          where: 'Click "Roll Dice" to continue.',
+          where: `Click "${rollButton}" to continue.`,
           betType: null,
           detail: [
             hasDontPass && !hasPass
@@ -620,6 +627,7 @@ export function useAdvisor() {
   }
 
   return {
+    advisorBetAmount,
     getRecommendations,
     getSessionInsights
   }
