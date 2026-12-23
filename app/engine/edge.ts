@@ -58,6 +58,18 @@ export function expectedLossOfRaise(
   return expectedLoss(type, from + added, rules, target) - expectedLoss(type, from, rules, target)
 }
 
+/**
+ * The advantage a Don't bettor walks away from by taking the bet down once its
+ * point is set. The bet has survived the come-out, where all the risk is; from
+ * here a 7 is likelier than the point, so removing it is a gift to the house.
+ * Zero for every other bet, and for a Don't bet that has no point yet.
+ */
+export function edgeGivenUp(type: BetType, amount: number, point: number | null): number {
+  if ((type !== 'dontPass' && type !== 'dontCome') || point === null) return 0
+  const ways = WAYS[point]!
+  return amount * (6 - ways) / (6 + ways)
+}
+
 /** Textbook edge of a bet: no rounding losses, as a fraction of all money put up. */
 export function houseEdge(type: BetType, rules: TableRules, target: number | null = null): number {
   const amount = 6000000 // divides evenly by every payout ratio and unit count

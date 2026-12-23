@@ -2,6 +2,8 @@ import type {
   ActiveBet, BetType, BetTypeStats, DiceRoll, GamePhase, PlayerState, SessionStats, TableRules
 } from './betTypes'
 import { ALL_BET_TYPES, isHopCombo, POINT_NUMBERS } from './betTypes'
+import type { ChallengeId, ChallengeResult } from './challenges'
+import { findChallenge } from './challenges'
 import { sanitizeName } from './sanitize'
 import { houseEdge } from '../engine/edge'
 import { crapsConfig } from '../../craps.config'
@@ -24,6 +26,10 @@ export interface PersistedSession {
   dontBetRemovedThisCycle: string[]
   /** Step of the guided tutorial in progress, or null. */
   tutorialStep: number | null
+  /** Profit/loss already written to the roll log. */
+  loggedProfitLoss: number
+  challengeId: ChallengeId | null
+  challengeResult: ChallengeResult | null
 }
 
 /** A representative target for bets that need one; every choice has the same edge. */
@@ -49,7 +55,10 @@ function parseRoll(v: unknown): DiceRoll | null {
   if (!isCount(die1) || !isCount(die2)) return null
   if (die1 < 1 || die1 > 6 || die2 < 1 || die2 > 6) return null
   // Derived fields are recomputed, never trusted.
-  return { die1, die2, total: die1 + die2, isHard: die1 === die2 }
+  const roll: DiceRoll = { die1, die2, total: die1 + die2, isHard: die1 === die2 }
+  if (v.point === null || (isCount(v.point) && POINTS.has(v.point))) roll.point = v.point
+  if (isInt(v.net)) roll.net = v.net
+  return roll
 }
 
 function parseRolls(v: unknown, cap: number): DiceRoll[] | null {
@@ -171,6 +180,10 @@ function parseSessionStats(v: unknown, rules: TableRules): SessionStats | null {
   return {
     rollsWitnessed, pointsEstablished, pointsMade, pointsMissed,
     totalWagered, totalProfitLoss, longestShooterRolls, betTypeStats, bankrollHistory,
+    // Variance cannot be reconstructed for a session that did not track it.
+    variance: isAmount(v.variance) && isAmount(v.fourthMoment) ? v.variance : null,
+    fourthMoment: isAmount(v.fourthMoment) ? v.fourthMoment : 0,
+    biggestWin: isCount(v.biggestWin) ? v.biggestWin : 0,
     // Sessions saved before this was tracked: estimate it from what was wagered.
     expectedLoss: isAmount(v.expectedLoss)
       ? v.expectedLoss
@@ -230,6 +243,9 @@ export function parseSession(data: unknown): PersistedSession | null {
     sessionStats,
     selectedChipValue: isCount(chip) && chip >= 1 ? chip : tableRules.minBet,
     tutorialStep: isCount(data.tutorialStep) ? data.tutorialStep : null,
+    loggedProfitLoss: isInt(data.loggedProfitLoss) ? data.loggedProfitLoss : sessionStats.totalProfitLoss,
+    challengeId: typeof data.challengeId === 'string' ? findChallenge(data.challengeId)?.id ?? null : null,
+    challengeResult: data.challengeResult === 'won' || data.challengeResult === 'lost' ? data.challengeResult : null,
     dontBetRemovedThisCycle: removed.filter((key): key is string => {
       if (typeof key !== 'string') return false
       const match = key.match(/^(.+)-(dontPass|dontCome)$/)

@@ -9,6 +9,7 @@ export default defineNuxtConfig({
 
   app: {
     head: {
+      htmlAttrs: { lang: 'en' },
       title: 'Craps Simulator',
       // Static <head> — with ssr: false this is the only meta that reaches
       // link-preview crawlers (useSeoMeta in app.vue runs client-side only).

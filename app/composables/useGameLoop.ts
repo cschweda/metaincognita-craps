@@ -8,6 +8,7 @@ import {
 import { findOrphanedOdds, getDefaultWorking } from '~/engine/betting'
 import { getUpfrontVig } from '~/engine/payouts'
 import { rollDice } from '~/engine/rng'
+import { nextRollMoments } from '~/engine/luck'
 
 export function useGameLoop() {
   const store = useCrapsStore()
@@ -56,6 +57,11 @@ export function useGameLoop() {
       }
     } else {
       roll = rollDice()
+    }
+    if (store.sessionStats.variance !== null) {
+      const { variance, fourth } = nextRollMoments(store.heroBets, currentPhase, store.tableRules, currentPoint)
+      store.sessionStats.variance += variance
+      store.sessionStats.fourthMoment += fourth
     }
     store.setCurrentRoll(roll)
 
@@ -154,10 +160,16 @@ export function useGameLoop() {
       }
     }
 
+    // Only now are returned odds and OFF bets back in the rack.
+    store.annotateRoll(currentPoint)
+    store.refreshBusted()
+    store.judgeChallenge()
+
     // 12. Persist (throttled: every 10th roll and on seven-out; table.vue
     // flushes on pagehide/unmount so at most ~9 rolls are ever at risk)
     if (store.rollNumber % 10 === 0 || newPhase === 'SEVEN_OUT') {
       store.saveToLocalStorage()
+      store.saveRecords()
     }
 
     return {

@@ -3,15 +3,22 @@ import type { BetType } from '~/utils/betTypes'
 import { BET_TYPE_TO_ZONE, formatBetTarget, HOP_COMBOS } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 import { rollDice } from '~/engine/rng'
-import { canRemoveBet, findStack, fitBetAmount, isOddsType, listOddsRoom } from '~/engine/betting'
+import { edgeGivenUp } from '~/engine/edge'
+import { canCoverLineBet, canRemoveBet, findStack, fitBetAmount, isCenterBet, isOddsType, listOddsRoom } from '~/engine/betting'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
+import { findChallenge } from '~/utils/challenges'
+import type { Spot } from '~/utils/feltSpots'
+import { spotFor } from '~/utils/feltSpots'
+import type { PayoutEffect } from '~/components/table/PayoutEffects.vue'
 
 const store = useCrapsStore()
 const router = useRouter()
 const { placeBet, validateBet, removeBet } = useBetManager()
 const { executeRoll } = useGameLoop()
+const { advisorBetAmount } = useAdvisor()
 const { betBeforeRoll, reactToRoll } = useBots()
 const toast = useToast()
+const { soundOn, toggleSound, play } = useSound()
 
 // ── Zone mapping ──
 const ZONE_TO_BET_TYPE: Record<string, BetType> = {} as Record<string, BetType>
@@ -138,6 +145,11 @@ function trackedTimeout(fn: () => void, ms: number) {
 
 // ── Take-down mode ──
 const takeDownMode = ref(false)
+/** Don't bet the player has been warned about; a second click removes it. */
+const confirmTakeDown = ref<string | null>(null)
+watch(takeDownMode, () => {
+  confirmTakeDown.value = null
+})
 
 // ── Study mode (pauses game, shows zone explanations on hover) ──
 const studyMode = ref(false)
@@ -232,6 +244,7 @@ function bet(type: BetType, amount: number, target?: number | null): boolean {
       color: 'warning'
     })
   }
+  if (placed) play('chip')
   // Give the player a full countdown to finish betting.
   if (autoRoll.value) startAutoRollCountdown()
   return placed !== null
@@ -328,6 +341,17 @@ function handleZoneClick(zoneId: string) {
         toast.add({ title: 'Cannot take down', description: removal.reason, color: 'warning' })
         return
       }
+      // Taking down a Don't bet after its point hands the house your advantage.
+      const givenUp = edgeGivenUp(bet.type, bet.amount, bet.type === 'dontPass' ? store.point : bet.pointNumber)
+      if (givenUp > 0 && confirmTakeDown.value !== bet.id) {
+        confirmTakeDown.value = bet.id
+        toast.add({
+          title: 'The odds are on your side now',
+          description: `A 7 is likelier than the point, so taking this down gives up about ${formatCents(Math.round(givenUp))}. Click it again to take it down anyway.`,
+          color: 'warning'
+        })
+        return
+      }
       if (removeBet(bet.id)) forgetBet(bet.type, bet.pointNumber)
     }
     return
@@ -354,12 +378,12 @@ const heroHasLineBet = computed(() =>
 // (Requiring a line bet in every phase soft-locked the table: take down a
 // Don't Pass after the point and you could neither roll nor — since line
 // bets only go up on the come-out — ever place another one.)
-// A shooter who cannot cover a line bet but still has chips working (a Come
-// bet cannot be taken down) is let off: the crew throws the dice until those
+// A shooter who cannot cover a line bet, even by taking other bets down, but
+// still has chips working (a Come bet cannot be taken down) is let off: the crew throws the dice until those
 // bets are decided (MBS 3.12).
 const needsLineBet = computed(() =>
   store.phase === 'COME_OUT' && store.shooterSeat === 0 && !heroHasLineBet.value
-  && !((store.hero?.bankroll ?? 0) < store.tableRules.minBet && store.heroBets.length > 0)
+  && (store.heroBets.length === 0 || canCoverLineBet(store.hero?.bankroll ?? 0, store.heroBets, store.point, store.tableRules.minBet))
 )
 
 const canRoll = computed(() =>
@@ -412,41 +436,80 @@ const rollBlockedReason = computed(() => {
   if (needsLineBet.value) {
     return heroIsOut.value
       ? 'You are out of chips — start a new game'
-      : 'Place a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
+      : (store.hero?.bankroll ?? 0) < store.tableRules.minBet
+          ? 'Take down a bet to cover a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
+          : 'Place a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
   }
   return ''
 })
 
-// ── Payout animations ──
-const payoutFloaters = ref<Array<{ id: number, text: string, type: 'win' | 'lose' | 'push', x: number }>>([])
-let floaterId = 0
+// ── Payout effects: chips leave the spot their bet was on ──
+const payoutEffects = ref<PayoutEffect[]>([])
+let effectId = 0
 
-function showPayoutAnimations() {
-  const heroRes = store.lastResolutions.filter(r => r.owner === 'hero')
-  payoutFloaters.value = []
-  let delay = 0
-  for (const res of heroRes) {
-    const id = ++floaterId
-    const text = res.outcome === 'win'
-      ? `+${formatCents(res.netGain)}`
-      : res.outcome === 'lose'
-        ? formatCents(res.netGain)
-        : 'Push'
-    const x = 300 + (delay * 80) // stagger horizontally
-    trackedTimeout(() => {
-      payoutFloaters.value.push({ id, text, type: res.outcome as 'win' | 'lose' | 'push', x })
-      // Remove after animation
-      trackedTimeout(() => {
-        payoutFloaters.value = payoutFloaters.value.filter(f => f.id !== id)
-      }, 1500)
-    }, delay * 200)
-    delay++
+/** `spots` is where each bet sat before the roll; resolved bets are gone by now. */
+function showPayoutEffects(spots: Map<string, Spot>) {
+  payoutEffects.value = store.lastResolutions
+    .filter(r => r.owner === 'hero' && spots.has(r.betId))
+    .map((r, i) => {
+      const { x, y } = spots.get(r.betId)!
+      const type = r.outcome === 'win' ? 'win' as const : r.outcome === 'lose' ? 'lose' as const : 'push' as const
+      return { id: ++effectId, x, y, type, delay: i * 120, text: type === 'push' ? 'Push' : formatSignedCents(r.netGain) }
+    })
+  const last = effectId
+  trackedTimeout(() => {
+    if (effectId === last) payoutEffects.value = []
+  }, 1600 + payoutEffects.value.length * 120)
+}
+
+// ── The end of a hand ──
+interface HandSummary { shooter: string, rolls: number, points: number, net: number }
+// Shallow, so the timer below can tell this summary from a later one
+const sevenOut = shallowRef<HandSummary | null>(null)
+
+/** Read from the roll log, so a hand that spans a page reload still adds up. */
+function summarizeHand(shooter: string, rolls: number): HandSummary {
+  const hand = store.rollHistory.slice(0, rolls)
+  return {
+    shooter,
+    rolls,
+    points: hand.filter(r => r.total === r.point).length,
+    net: hand.reduce((sum, r) => sum + (r.net ?? 0), 0)
   }
 }
+
+const isHotHand = computed(() => store.shooterRollCount >= crapsConfig.stats.hotShooterThreshold)
+
+// ── Challenge ──
+const challenge = computed(() => findChallenge(store.challengeId))
+const challengeProgress = computed(() => {
+  const view = store.challengeView
+  return challenge.value && view ? challenge.value.progress(view) : ''
+})
+
+// ── Phone layout: one half of the table at a time ──
+const isPhone = ref(false)
+let phoneQuery: MediaQueryList | null = null
+const syncPhone = () => {
+  isPhone.value = phoneQuery?.matches ?? false
+}
+onMounted(() => {
+  phoneQuery = window.matchMedia('(max-width: 767px)')
+  phoneQuery.addEventListener('change', syncPhone)
+  syncPhone()
+})
+onUnmounted(() => phoneQuery?.removeEventListener('change', syncPhone))
+const phoneView = ref<'main' | 'center'>('main')
+const tableView = computed(() => !isPhone.value ? 'full' : tutorialStep.value ? 'main' : phoneView.value)
+const centerTotal = computed(() => store.heroBets.filter(b => isCenterBet(b.type)).reduce((sum, b) => sum + b.amount, 0))
+const otherBets = computed(() => store.activeBets.filter(b => b.owner !== 'hero'))
 
 function handleRoll() {
   if (!canRoll.value) return
   stopAutoRollTimer()
+
+  sevenOut.value = null
+  if (!rapidPlay.value) play('dice')
 
   // Save bet config before roll (for Same Bet)
   saveCurrentBets()
@@ -464,7 +527,11 @@ function handleRoll() {
 
   trackedTimeout(() => {
     try {
-      const { resolutions } = executeRoll(d1, d2)
+      const spots = new Map(store.heroBets.map(b => [b.id, spotFor(b)] as const).filter((e): e is [string, Spot] => e[1] !== null))
+      const shooter = currentShooterName.value
+      const rolls = store.shooterRollCount + 1
+      const { resolutions, stickmanCall } = executeRoll(d1, d2)
+      const handOver = stickmanCall.type === 'sevenout'
       // The roll is paid: betting reopens, and bots that press or regress
       // after a win adjust their bets now.
       store.diceInAir = false
@@ -472,7 +539,19 @@ function handleRoll() {
       // ...and set up for the next roll straight away, so their chips are
       // already down while the hero is deciding.
       betBeforeRoll()
-      if (!rapidPlay.value) showPayoutAnimations()
+      if (!rapidPlay.value) {
+        showPayoutEffects(spots)
+        const net = resolutions.filter(r => r.owner === 'hero').reduce((sum, r) => sum + r.netGain, 0)
+        if (handOver) play('sevenOut')
+        else if (net !== 0) play(net > 0 ? 'win' : 'lose')
+        if (handOver && !scripted) {
+          const summary = summarizeHand(shooter, rolls)
+          sevenOut.value = summary
+          trackedTimeout(() => {
+            if (sevenOut.value === summary) sevenOut.value = null
+          }, crapsConfig.animation.sevenOutPause)
+        }
+      }
       if (scripted) advanceTutorial()
     } finally {
       pendingDie1.value = null
@@ -482,9 +561,21 @@ function handleRoll() {
     }
     // Queue next auto-roll if enabled
     if (autoRoll.value) {
-      trackedTimeout(() => startAutoRollTimer(), rapidPlay.value ? 100 : 500)
+      trackedTimeout(() => startAutoRollTimer(), rapidPlay.value ? 100 : sevenOut.value ? crapsConfig.animation.sevenOutPause : 500)
     }
   }, rollDelay.value)
+}
+
+/**
+ * A mouse click must not leave focus on a button: Space would then press that
+ * button again (raising a bet) instead of rolling. Keyboard focus is untouched.
+ */
+function keepFocusOffButtons(e: MouseEvent) {
+  const target = e.target as Element
+  if (!target.closest('button') || target.closest('input, select, textarea')) return
+  e.preventDefault()
+  // Still commit whatever was being typed, e.g. a custom chip amount.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
 // ── Keyboard: spacebar to roll ──
@@ -499,6 +590,7 @@ onMounted(() => window.addEventListener('keydown', onKeydown))
 
 // ── Flush throttled session state on tab close/hide and unmount ──
 function flushSession() {
+  store.saveRecords()
   store.saveToLocalStorage()
 }
 onMounted(() => window.addEventListener('pagehide', flushSession))
@@ -555,15 +647,18 @@ function handleAdvisorBet(betType: BetType) {
     return
   }
 
-  // For all other bets, place at the currently selected chip value
-  bet(betType, chipFor(betType))
+  // Flat bets go down at the amount the advice names
+  bet(betType, advisorBetAmount())
 }
 </script>
 
 <template>
-  <div class="table-page flex-1 bg-neutral-950 flex flex-col min-h-0">
+  <div
+    class="table-page flex-1 bg-neutral-950 flex flex-col min-h-0"
+    @mousedown="keepFocusOffButtons"
+  >
     <!-- Top bar -->
-    <header class="relative z-40 flex flex-wrap items-center justify-between gap-y-1 px-4 py-2 bg-neutral-900/80 border-b border-neutral-800">
+    <header class="relative z-40 flex flex-wrap items-center justify-between gap-y-1 px-4 max-md:px-3 py-2 bg-neutral-900/80 border-b border-neutral-800">
       <div class="flex items-center gap-3">
         <span class="text-amber-400 font-bold text-sm">{{ hero?.name ?? 'Player' }}</span>
         <span class="text-neutral-300 font-mono text-sm">
@@ -585,13 +680,19 @@ function handleAdvisorBet(betType: BetType) {
         </span>
         <span
           v-if="!heroIsShooting"
-          class="text-xs text-neutral-500 ml-2"
+          class="text-xs text-neutral-400 ml-2"
         >
           Shooter: {{ currentShooterName }}
         </span>
+        <span
+          v-if="isHotHand"
+          class="text-xs font-semibold text-orange-300"
+        >
+          Hot hand: {{ store.shooterRollCount }} rolls
+        </span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-neutral-500 text-xs">Roll #{{ store.rollNumber }}</span>
+      <div class="flex flex-wrap items-center gap-2 max-md:gap-1.5">
+        <span class="text-neutral-400 text-xs">Roll #{{ store.rollNumber }}</span>
 
         <template v-if="!tutorialStep">
           <!-- Rapid play toggle -->
@@ -599,7 +700,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="rapidPlay
               ? 'border-amber-500 text-amber-400 bg-amber-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             title="Rapid Play: skip dice animation for faster rolls"
             @click="rapidPlay = !rapidPlay"
           >
@@ -611,7 +712,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="autoRoll
               ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :title="autoRoll ? 'Auto-roll ON — click to stop' : 'Auto-roll: automatically roll dice on a timer'"
             @click="autoRoll = !autoRoll"
           >
@@ -623,7 +724,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="autoRebet
               ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :aria-pressed="autoRebet"
             title="Re-bet: put your bets back up after each roll. Take a bet down to drop it."
             @click="autoRebet = !autoRebet"
@@ -655,12 +756,24 @@ function handleAdvisorBet(betType: BetType) {
             </option>
           </select>
 
+          <button
+            class="text-[10px] px-2 py-0.5 rounded border transition-colors"
+            :class="soundOn
+              ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
+            :aria-pressed="soundOn"
+            title="Table sounds"
+            @click="toggleSound"
+          >
+            {{ soundOn ? 'Sound on' : 'Sound off' }}
+          </button>
+
           <!-- Study mode toggle -->
           <button
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="studyMode
               ? 'border-blue-500 text-blue-400 bg-blue-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :title="studyMode ? 'Study Mode ON — hover zones for explanations. Click to exit.' : 'Study Mode: pause game and explore every bet on the table'"
             @click="studyMode = !studyMode"
           >
@@ -681,6 +794,8 @@ function handleAdvisorBet(betType: BetType) {
           variant="outline"
           color="error"
           label="New Game"
+          aria-label="New Game"
+          :ui="{ label: 'max-md:hidden' }"
           icon="i-lucide-log-out"
           @click="requestNewGame"
         />
@@ -688,7 +803,7 @@ function handleAdvisorBet(betType: BetType) {
     </header>
 
     <!-- Main content: table + sidebar -->
-    <div class="flex-1 flex overflow-hidden min-h-0">
+    <div class="relative flex-1 flex overflow-hidden min-h-0">
       <!-- Left: table area -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0">
         <!-- Guided tutorial -->
@@ -704,8 +819,43 @@ function handleAdvisorBet(betType: BetType) {
         />
 
         <!-- Stickman call -->
-        <div class="h-10 flex items-center justify-center shrink-0">
+        <div class="h-10 flex items-center justify-center shrink-0 max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:z-20 max-md:pointer-events-none">
           <TableStickmanCall />
+        </div>
+
+        <!-- Challenge progress and verdict -->
+        <div
+          v-if="challenge"
+          role="status"
+          class="mx-auto mb-1 rounded-lg border px-4 py-1.5 text-sm shrink-0"
+          :class="store.challengeResult === 'won'
+            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-200'
+            : store.challengeResult === 'lost' ? 'border-red-500/60 bg-red-500/10 text-red-200' : 'border-amber-500/40 text-amber-200'"
+        >
+          <strong>{{ challenge.title }}</strong>
+          {{ store.challengeResult === 'won'
+            ? `complete! ${challenge.lesson}`
+            : store.challengeResult === 'lost' ? `failed. ${challenge.goal} Start a new game to try again.` : challengeProgress }}
+        </div>
+
+        <!-- Phone: which half of the table is showing -->
+        <div
+          v-if="isPhone && !tutorialStep"
+          class="mx-auto my-1 flex rounded-lg border border-neutral-700 overflow-hidden shrink-0"
+          role="group"
+          aria-label="Part of the table to show"
+        >
+          <button
+            v-for="v in (['main', 'center'] as const)"
+            :key="v"
+            type="button"
+            class="px-4 py-2 text-sm font-medium"
+            :class="phoneView === v ? 'bg-amber-500/20 text-amber-300' : 'text-neutral-300'"
+            :aria-pressed="phoneView === v"
+            @click="phoneView = v"
+          >
+            {{ v === 'main' ? 'Main bets' : centerTotal > 0 ? `Center bets (${formatCents(centerTotal)})` : 'Center bets' }}
+          </button>
         </div>
 
         <!-- Out of chips: every bet is below the table minimum from here -->
@@ -732,10 +882,16 @@ function handleAdvisorBet(betType: BetType) {
         </div>
 
         <!-- Craps table + payout floaters -->
-        <div class="table-area flex-1 flex items-center justify-center px-2 relative min-h-0">
-          <div class="table-wrapper relative">
+        <div class="table-area flex-1 flex items-center justify-center px-2 max-md:px-1 relative min-h-0">
+          <div
+            class="table-wrapper relative"
+            :class="tableView"
+          >
             <TableCrapsTable
               :active-bets="store.heroBets"
+              :other-bets="otherBets"
+              :effects="payoutEffects"
+              :view="tableView"
               :disabled-zones="takeDownMode ? EMPTY_SET : disabledZones"
               :disabled-reasons="disabledReasons"
               :highlight-zone="tutorialZone"
@@ -747,20 +903,27 @@ function handleAdvisorBet(betType: BetType) {
               :number-bet-mode="numberBetMode"
               @zone-click="handleZoneClick"
             />
-            <!-- Payout floating text -->
-            <div
-              v-for="floater in payoutFloaters"
-              :key="floater.id"
-              class="absolute text-lg font-bold pointer-events-none payout-float"
-              :class="{
-                'text-emerald-400': floater.type === 'win',
-                'text-red-400': floater.type === 'lose',
-                'text-neutral-400': floater.type === 'push'
-              }"
-              :style="{ left: floater.x + 'px', top: '40%' }"
-            >
-              {{ floater.text }}
-            </div>
+            <!-- Seven-out: the hand is over. Rolling again clears it. -->
+            <Transition name="hand">
+              <div
+                v-if="sevenOut"
+                class="absolute inset-0 grid place-items-center pointer-events-none bg-red-950/50 rounded-2xl"
+                role="status"
+              >
+                <div class="rounded-2xl border-2 border-red-500 bg-neutral-950/90 px-8 py-4 text-center shadow-2xl">
+                  <p class="text-2xl sm:text-3xl font-black tracking-wide text-red-400">
+                    Seven out
+                  </p>
+                  <p class="mt-1 text-sm text-neutral-200">
+                    {{ sevenOut.shooter }} rolled {{ sevenOut.rolls }} {{ sevenOut.rolls === 1 ? 'time' : 'times' }} and made {{ sevenOut.points }} {{ sevenOut.points === 1 ? 'point' : 'points' }}.
+                  </p>
+                  <p class="mt-1 text-sm text-neutral-200">
+                    Your result on this hand:
+                    <strong :class="sevenOut.net >= 0 ? 'text-emerald-400' : 'text-red-400'">{{ formatSignedCents(sevenOut.net) }}</strong>
+                  </p>
+                </div>
+              </div>
+            </Transition>
           </div>
         </div>
 
@@ -807,7 +970,11 @@ function handleAdvisorBet(betType: BetType) {
         </div>
 
         <!-- Chip tray -->
-        <div class="border-t border-neutral-800 bg-neutral-900/80 shrink-0">
+        <!-- (the tutorial always bets the minimum, and its card needs the room) -->
+        <div
+          v-if="!tutorialStep"
+          class="border-t border-neutral-800 bg-neutral-900/80 shrink-0"
+        >
           <TableChipTray />
         </div>
       </div>
@@ -815,8 +982,9 @@ function handleAdvisorBet(betType: BetType) {
       <!-- Right: stats/advisor sidebar -->
       <aside
         class="border-l border-neutral-800 shrink-0 transition-all duration-200 overflow-hidden min-h-0
-               fixed inset-y-0 right-0 z-30 w-80 max-w-[85vw] bg-neutral-950
+               absolute inset-y-0 right-0 z-30 w-80 max-w-[85vw] bg-neutral-950
                lg:static lg:z-auto lg:bg-transparent lg:w-80"
+        :inert="!sidebarOpen"
         :class="sidebarOpen ? 'translate-x-0 lg:max-w-80' : 'translate-x-full lg:translate-x-0 lg:max-w-0 lg:border-l-0'"
       >
         <StatsAdvisorPanel @advisor-bet="handleAdvisorBet" />
@@ -831,6 +999,7 @@ function handleAdvisorBet(betType: BetType) {
       :ui="{ footer: 'justify-end' }"
     >
       <template #body>
+        <StatsSessionRecap class="mb-4" />
         <p class="text-neutral-400 text-sm">
           This will end your current session and return to the setup screen.
         </p>
@@ -874,12 +1043,13 @@ function handleAdvisorBet(betType: BetType) {
 </template>
 
 <style scoped>
-@keyframes float-up {
-  0% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-60px); }
+.hand-enter-active,
+.hand-leave-active {
+  transition: opacity 0.25s;
 }
-.payout-float {
-  animation: float-up 1.5s ease-out forwards;
+.hand-enter-from,
+.hand-leave-to {
+  opacity: 0;
 }
 
 /* Table area: the SVG must fit entirely within this box, whichever of the
@@ -895,6 +1065,16 @@ function handleAdvisorBet(betType: BetType) {
   /* Aspect ratio matches the SVG viewBox (1240:640 with padding) */
   aspect-ratio: 1240 / 640;
   width: min(100cqw, 100cqh * 1240 / 640, 1100px);
+}
+
+.table-wrapper.main {
+  aspect-ratio: 700 / 596;
+  width: min(100cqw, 100cqh * 700 / 596);
+}
+
+.table-wrapper.center {
+  aspect-ratio: 456 / 500;
+  width: min(100cqw, 100cqh * 456 / 500);
 }
 
 .table-page :deep(.craps-table) {

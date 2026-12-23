@@ -53,7 +53,7 @@ const roundingOptions = [
         class="text-amber-500 transition-transform"
       />
       Table Rules
-      <span class="text-xs text-neutral-500 font-normal normal-case">(optional)</span>
+      <span class="text-xs text-neutral-400 font-normal normal-case">(optional)</span>
     </button>
 
     <div

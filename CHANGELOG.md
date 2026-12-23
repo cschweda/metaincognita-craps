@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### A livelier table
+- **The other players' chips are on the felt**, one colour per player, matched on the Players tab.
+- **Chips move**: they drop when you bet, slide to you when they win and to the dealer when they lose, from the spot the bet was on.
+- **Seven-out moment**: who shot, how many rolls and points, and what the hand did for you. Long hands get a "Hot hand" badge.
+- **Table sounds**, off until you switch them on.
+
+### Math review
+- **The luck meter waits until it can be right.** Its percentile assumed a bell curve from the first roll, so one lost Any 7 "beat 33% of players" (really none). It now appears once the bets made support it, and is then within about 5 points.
+- **The advisor's bankroll warning counts what each bet really does on a 7.** It used to add up everything on the table, including Lay and Come bets that win on one.
+- The advisor's odds advice never names more than your bankroll covers.
+- Buying back in ends a challenge, and a bankroll too small to bet ends it at once.
+- A shooter with chips on a removable bet must still make a line bet. Calling that bet OFF used to win Survive without risk.
+- Challenges count settled wagers only.
+- The advisor bets whole dollars, recommends Buy over Place on the 4 and 10 whenever the vig is due, and says whether Field results are winning or losing.
+- **Survive is a real challenge**: 200 rolls on $100. The old 100 rolls on $200 was almost impossible to lose with $10 Pass bets; this is won about 78% of the time that way, and 21% with max odds.
+- Personal bests ignore the tutorial's arranged dice, and record the furthest you were ahead.
+- History and the hand summary include Buy commissions paid up front.
+
+### Luck, goals and phones
+- **Luck meter** (Session tab and Analysis): how your result compares with other players making the same bets, and the range 95% of them would land in. It accounts for bets that win and lose together.
+- **Challenges**: Survive, Double up and Sharp player, plus personal bests and a session recap when you leave.
+- **History** shows what each roll was thrown at and what it won or lost you.
+- The advisor warns when a recommended bet puts 10% or more of your money at risk.
+- **Phone layout**: the main bets fill the screen, with the center bets behind a tab.
+
+### Fixed (December audit)
+- **Space rolls the dice again after a mouse click on a button.** It used to press that button a second time, so clicking Pass and then Space raised the bet.
+- **The advisor bets the amount it names.** "Bet $10" used to put down whatever chip was selected.
+- **Taking down a Don't Pass or Don't Come after its point is charged properly** in expected loss (it costs 13.9% of the bet on average, and was counted as almost free). The table also warns you first.
+- **Side panel tabs work on phones and tablets**; the header used to cover them.
+- The ON puck and Place chips no longer hide the number and payout, a repeated stickman call shows again, small grey text meets AA contrast, and Analysis uses proper bet names.
+
 ### Bet sizing
 - **Stacked chips are one bet.** Each chip on a spot used to be a separate bet with its own payout rounding, so three $10 chips on Place 6 won $33 instead of $35. Chips now join the bet already there, and table limits apply to the whole stack.
 - **Place bets are sized to pay in full.** The chips on offer could not make $6 or $12, so a Place 6 or 8 cost 9.09% at $5 or 4.55% at $10 while the table quoted 1.52%. The chip is now rounded up to the next $6 on the 6 and 8, or $5 on the other numbers.

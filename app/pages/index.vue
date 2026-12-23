@@ -2,6 +2,9 @@
 import { crapsConfig } from '~~/craps.config'
 import type { TableRules } from '~/utils/betTypes'
 import { useCrapsStore } from '~/stores/craps'
+import type { Challenge } from '~/utils/challenges'
+import { CHALLENGES } from '~/utils/challenges'
+import { loadRecords } from '~/utils/records'
 import { TUTORIAL_BANKROLL, TUTORIAL_STAKE_LEVEL } from '~/utils/tutorial'
 
 const store = useCrapsStore()
@@ -54,6 +57,21 @@ function startGame() {
   router.push('/table')
 }
 
+const records = loadRecords()
+
+/** A challenge fixes the table and bankroll; you shoot every roll, with nobody else betting. */
+function startChallenge(challenge: Challenge) {
+  store.initializeGame({
+    heroName: heroName.value.trim() || 'Hero',
+    bankroll: challenge.bankroll,
+    stakeLevel: challenge.stakeLevel,
+    tableRules: {},
+    bots: [],
+    challengeId: challenge.id
+  })
+  router.push('/table')
+}
+
 /**
  * The guided tutorial plays one scripted round at a fixed table — standard
  * stakes, default rules, nobody else betting — so its numbers always match
@@ -65,9 +83,9 @@ function startTutorial() {
     bankroll: TUTORIAL_BANKROLL,
     stakeLevel: TUTORIAL_STAKE_LEVEL,
     tableRules: {},
-    bots: []
+    bots: [],
+    tutorial: true
   })
-  store.tutorialStep = 0
   router.push('/table')
 }
 </script>
@@ -81,7 +99,7 @@ function startTutorial() {
           <span class="text-amber-400">Craps</span>
           <span class="text-neutral-300"> Simulator</span>
         </h1>
-        <p class="text-neutral-500 text-sm">
+        <p class="text-neutral-400 text-sm">
           Set up your table, pick your stakes, and let it ride.
         </p>
       </div>
@@ -162,14 +180,52 @@ function startTutorial() {
             label="New to craps? Take the guided tutorial"
             @click="startTutorial"
           />
-          <p class="text-neutral-500 text-xs">
+          <p class="text-neutral-400 text-xs">
             One full round, step by step, with every roll explained. About five minutes.
           </p>
         </div>
       </div>
 
+      <!-- Challenges -->
+      <section
+        class="space-y-3"
+        aria-labelledby="challenges-heading"
+      >
+        <h2
+          id="challenges-heading"
+          class="text-lg font-semibold text-amber-400"
+        >
+          Challenges
+        </h2>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <button
+            v-for="c in CHALLENGES"
+            :key="c.id"
+            type="button"
+            class="rounded-xl border border-neutral-700 bg-neutral-900/80 p-4 text-left hover:border-amber-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            @click="startChallenge(c)"
+          >
+            <span class="flex items-center justify-between gap-2 font-semibold text-neutral-100">
+              {{ c.title }}
+              <span
+                v-if="records.challengesWon.includes(c.id)"
+                class="text-xs text-emerald-400"
+              >Completed</span>
+            </span>
+            <span class="mt-1 block text-sm text-neutral-300">{{ c.goal }}</span>
+            <span class="mt-2 block text-xs text-neutral-400">{{ c.lesson }}</span>
+          </button>
+        </div>
+        <p
+          v-if="records.longestHand > 0"
+          class="text-sm text-neutral-300"
+        >
+          Personal bests: longest hand {{ records.longestHand }} rolls, biggest win on one roll {{ formatCents(records.biggestWin) }}, furthest ahead {{ formatCents(records.furthestAhead) }}.
+        </p>
+      </section>
+
       <!-- Footer note -->
-      <p class="text-center text-neutral-600 text-xs">
+      <p class="text-center text-neutral-400 text-xs">
         All amounts are for simulation purposes only. No real money is involved.
       </p>
     </div>

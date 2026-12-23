@@ -162,6 +162,17 @@ export function canRemoveBet(bet: ActiveBet, tablePoint: number | null): { allow
   return { allowed: true, reason: '' }
 }
 
+/**
+ * Could this player put up a line bet, if need be by taking down other bets?
+ * Chips on a removable bet count: calling a bet OFF must not excuse a shooter
+ * from the line. Contract bets cannot be cashed in, so those do not count.
+ */
+export function canCoverLineBet(bankroll: number, bets: ActiveBet[], tablePoint: number | null, minBet: number): boolean {
+  return bankroll + bets
+    .filter(b => isLive(b) && canRemoveBet(b, tablePoint).allowed)
+    .reduce((sum, b) => sum + b.amount, 0) >= minBet
+}
+
 /** Units a multi-number proposition is split across (it must divide evenly). */
 const PROP_UNITS: Partial<Record<BetType, number>> = { crapsEleven: 2, horn: 4, hornHigh: 5 }
 

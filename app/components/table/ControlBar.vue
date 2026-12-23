@@ -73,7 +73,7 @@ const numberModes = [
 
 const phaseBadge = computed(() => {
   if (store.phase === 'COME_OUT') return { label: 'Come Out', color: 'bg-blue-600' }
-  if (store.phase === 'POINT_PHASE') return { label: `Point: ${store.point}`, color: 'bg-amber-600' }
+  if (store.phase === 'POINT_PHASE') return { label: `Point: ${store.point}`, color: 'bg-amber-700' }
   if (store.phase === 'SEVEN_OUT') return { label: 'Seven Out', color: 'bg-red-600' }
   return { label: store.phase, color: 'bg-neutral-600' }
 })
@@ -94,7 +94,7 @@ const rollTooltip = computed(() => {
 </script>
 
 <template>
-  <div class="control-bar flex flex-wrap items-center justify-center gap-2 py-2.5 px-4">
+  <div class="control-bar flex flex-wrap items-center justify-center gap-2 py-2.5 px-4 max-md:py-1.5 max-md:px-2">
     <!-- Phase badge -->
     <span
       class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider text-white cursor-default"
@@ -117,7 +117,7 @@ const rollTooltip = computed(() => {
       :title="rollTooltip"
       class="font-bold tracking-wide"
       :class="[props.canRoll ? 'cursor-pointer' : 'cursor-not-allowed', { 'tutorial-pulse': props.tutorialFocus === 'roll' && props.canRoll }]"
-      :ui="{ base: 'bg-emerald-600 hover:bg-emerald-500 disabled:bg-neutral-700 disabled:text-neutral-500 text-white shadow-lg shadow-emerald-600/30 px-6' }"
+      :ui="{ base: 'bg-emerald-700 hover:bg-emerald-600 disabled:bg-neutral-700 disabled:text-neutral-500 text-white shadow-lg shadow-emerald-600/30 px-6' }"
       @click="$emit('roll')"
     />
 
@@ -127,6 +127,7 @@ const rollTooltip = computed(() => {
         size="xs"
         variant="outline"
         label="Pass"
+        data-quick
         :disabled="!canPlacePass || locked"
         :class="canPlacePass ? 'cursor-pointer' : 'cursor-not-allowed'"
         :title="canPlacePass ? 'Put the selected chip on the Pass Line (1.41% edge)' : 'Only during Come-Out phase'"
@@ -137,6 +138,7 @@ const rollTooltip = computed(() => {
         size="xs"
         variant="outline"
         label="Come"
+        data-quick
         :disabled="!canPlaceCome || locked"
         :class="canPlaceCome ? 'cursor-pointer' : 'cursor-not-allowed'"
         :title="canPlaceCome ? 'Put the selected chip on Come (1.41% edge)' : 'Only during Point phase'"
@@ -147,6 +149,7 @@ const rollTooltip = computed(() => {
         size="xs"
         variant="outline"
         label="Pl 6"
+        data-quick
         :disabled="!canPlacePlace || locked"
         :class="canPlacePlace ? 'cursor-pointer' : 'cursor-not-allowed'"
         title="Place 6 — pays 7:6 (1.52% edge). Rounded up to a multiple of $6."
@@ -157,6 +160,7 @@ const rollTooltip = computed(() => {
         size="xs"
         variant="outline"
         label="Pl 8"
+        data-quick
         :disabled="!canPlacePlace || locked"
         :class="canPlacePlace ? 'cursor-pointer' : 'cursor-not-allowed'"
         title="Place 8 — pays 7:6 (1.52% edge). Rounded up to a multiple of $6."
@@ -257,6 +261,13 @@ const rollTooltip = computed(() => {
 </template>
 
 <style scoped>
+/* On phones the table is big enough to tap, and needs the room */
+@media (max-width: 767px) {
+  [data-quick] {
+    display: none;
+  }
+}
+
 /* The control the tutorial is waiting on */
 .tutorial-pulse {
   box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.9);

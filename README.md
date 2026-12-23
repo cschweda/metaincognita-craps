@@ -28,11 +28,14 @@ Play at your own pace, or flip on auto-roll and rapid mode, let it re-bet for yo
 - **Guided tutorial** — a 29-step walkthrough of one full round with pre-arranged dice: every roll explained, one action at a time, with the spot to click highlighted on the table
 - **8 bot co-bettors** — watch Conservative Carl, Martingale Mike, Iron Cross Irene, and five other named strategies play alongside you with their own bankrolls
 - **Session stats** — actual result against expected loss (what the house edge predicts for the exact bets you made), a chart of your net result, roll distribution, per-bet-type win/loss tracking, point conversion rates, and gambler's fallacy warnings
+- **Luck meter** — how your result compares with other players making the same bets, and the range 95% of them would finish in
+- **Challenges and personal bests** — Survive, Double up and Sharp player, with a session recap when you leave the table
+- **Phone layout** — the main bets fill the screen, with the center bets behind a tab
 - **Configurable everything** — 5 stake levels ($5–$500 tables), odds multiples (1x to 100x), field payouts, vig timing, payout rounding
 - **Study mode** — pause the game and hover over any zone for a detailed explanation: bet name, house edge, how it works, and whether you have chips on it. Learn the entire layout without risking a roll.
-- **History + analysis pages** — full roll-by-roll log, roll distribution chart (actual vs. expected), per-bet-type W/L/P breakdown, point conversion rate, and net P&L tracking. Navigate freely — game state is preserved.
+- **History + analysis pages** — full roll-by-roll log with the point and what each roll won or lost you, roll distribution chart (actual vs. expected), per-bet-type W/L/P breakdown, point conversion rate, and net P&L tracking. Navigate freely — game state is preserved.
 - **Mathematically verified** — integer-cent arithmetic prevents rounding errors, chi-squared validated dice, house edge convergence tests for every bet type. Payout math reviewed against MBS rules for all 44 bet types including C&E (2-unit split), Horn (4-unit), Horn High (5-unit, any high number), and Hop bets on all 15 two-dice combinations. The test suite derives house edges by running all 36 dice combinations through the real resolver.
-- **Casino atmosphere** — dark emerald felt, gold accents, stickman calls ("Seven out! Line away!"), and floating payout animations
+- **Casino atmosphere** — dark emerald felt, gold accents, stickman calls ("Seven out! Line away!"), the other players' chips on the felt, chips that move to the winner, a summary when a hand ends, and optional sound
 
 ## Rules Reference
 

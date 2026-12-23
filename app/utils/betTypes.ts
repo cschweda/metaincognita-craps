@@ -34,6 +34,10 @@ export interface DiceRoll {
   die2: number
   total: number
   isHard: boolean
+  /** Point the roll was thrown at: null on a come-out, absent if saved before this was logged. */
+  point?: number | null
+  /** What the roll won or lost the hero, when it settled any of their bets. */
+  net?: number
 }
 
 export interface ActiveBet {
@@ -103,6 +107,15 @@ export interface SessionStats {
   totalProfitLoss: number
   /** What the house edge says this action should have cost, in cents. */
   expectedLoss: number
+  /**
+   * Variance of the result in cents squared. Null when luck cannot be judged:
+   * the tutorial's arranged dice, or a session begun before this was tracked.
+   */
+  variance: number | null
+  /** Sum of the fourth central moments of each roll, in cents to the fourth. */
+  fourthMoment: number
+  /** Most won on a single roll, in cents. */
+  biggestWin: number
   longestShooterRolls: number
   betTypeStats: Record<string, BetTypeStats>
   bankrollHistory: number[]
@@ -228,4 +241,20 @@ export function syncBetIdCounter(existingIds: string[]): void {
     if (m) max = Math.max(max, parseInt(m[1]!))
   }
   nextBetId = Math.max(nextBetId, max + 1)
+}
+
+/** Name shown to the player. */
+export function betTypeLabel(type: string): string {
+  const labels: Record<string, string> = {
+    pass: 'Pass Line', dontPass: 'Don\'t Pass', come: 'Come', dontCome: 'Don\'t Come',
+    passOdds: 'Pass Odds', dontPassOdds: 'DP Odds', comeOdds: 'Come Odds', dontComeOdds: 'DC Odds',
+    place4: 'Place 4', place5: 'Place 5', place6: 'Place 6', place8: 'Place 8', place9: 'Place 9', place10: 'Place 10',
+    buy4: 'Buy 4', buy5: 'Buy 5', buy6: 'Buy 6', buy8: 'Buy 8', buy9: 'Buy 9', buy10: 'Buy 10',
+    lay4: 'Lay 4', lay5: 'Lay 5', lay6: 'Lay 6', lay8: 'Lay 8', lay9: 'Lay 9', lay10: 'Lay 10',
+    field: 'Field', hard4: 'Hard 4', hard6: 'Hard 6', hard8: 'Hard 8', hard10: 'Hard 10',
+    any7: 'Any 7', anyCraps: 'Any Craps', aces: 'Aces', boxcars: 'Boxcars',
+    aceDeuce: 'Ace-Deuce', yo: 'Yo', crapsEleven: 'C&E', horn: 'Horn', hornHigh: 'Horn High',
+    hopEasy: 'Hop Easy', hopHard: 'Hop Hard', big6: 'Big 6', big8: 'Big 8'
+  }
+  return labels[type] ?? type
 }

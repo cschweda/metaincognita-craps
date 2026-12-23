@@ -68,7 +68,7 @@ const betTypeEntries = computed(() => {
         <h1 class="text-2xl font-bold text-neutral-200">
           Analysis
         </h1>
-        <p class="text-sm text-neutral-500">
+        <p class="text-sm text-neutral-400">
           Statistical breakdown of your session performance.
         </p>
       </div>
@@ -77,7 +77,7 @@ const betTypeEntries = computed(() => {
         <!-- P&L Overview -->
         <div class="rounded-xl bg-neutral-900/80 border border-neutral-800 p-5 grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div>
-            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+            <p class="text-[10px] uppercase tracking-widest text-neutral-400">
               Bankroll
             </p>
             <p class="text-xl font-mono text-neutral-200">
@@ -85,7 +85,7 @@ const betTypeEntries = computed(() => {
             </p>
           </div>
           <div>
-            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+            <p class="text-[10px] uppercase tracking-widest text-neutral-400">
               Net P&amp;L
             </p>
             <p
@@ -96,7 +96,7 @@ const betTypeEntries = computed(() => {
             </p>
           </div>
           <div>
-            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+            <p class="text-[10px] uppercase tracking-widest text-neutral-400">
               Expected P&amp;L
             </p>
             <p
@@ -107,7 +107,7 @@ const betTypeEntries = computed(() => {
             </p>
           </div>
           <div>
-            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+            <p class="text-[10px] uppercase tracking-widest text-neutral-400">
               Total Wagered
             </p>
             <p class="text-xl font-mono text-neutral-200">
@@ -115,7 +115,7 @@ const betTypeEntries = computed(() => {
             </p>
           </div>
           <div>
-            <p class="text-[10px] uppercase tracking-widest text-neutral-500">
+            <p class="text-[10px] uppercase tracking-widest text-neutral-400">
               Point Conv. Rate
             </p>
             <p class="text-xl font-mono text-amber-400">
@@ -125,6 +125,8 @@ const betTypeEntries = computed(() => {
             </p>
           </div>
         </div>
+
+        <StatsLuckMeter />
 
         <!-- Result over time -->
         <div
@@ -194,12 +196,12 @@ const betTypeEntries = computed(() => {
                   :title="'Expected: ' + ((expectedProbs[n]! / 36) * 100).toFixed(1) + '%'"
                 />
               </div>
-              <span class="w-8 text-right font-mono text-neutral-500">{{ rollDistribution[n] }}</span>
-              <span class="w-12 text-right font-mono text-neutral-600">
+              <span class="w-8 text-right font-mono text-neutral-400">{{ rollDistribution[n] }}</span>
+              <span class="w-12 text-right font-mono text-neutral-400">
                 {{ ((rollDistribution[n]! / totalRolls) * 100).toFixed(1) }}%
               </span>
             </div>
-            <p class="text-[10px] text-neutral-600 pt-1">
+            <p class="text-[10px] text-neutral-400 pt-1">
               Gold line = expected probability. Bar = actual frequency over the last {{ sampleSize }} roll{{ sampleSize === 1 ? '' : 's' }}.
             </p>
           </div>
@@ -214,7 +216,7 @@ const betTypeEntries = computed(() => {
           </div>
           <div
             v-if="betTypeEntries.length === 0"
-            class="px-5 py-8 text-center text-neutral-600 text-sm"
+            class="px-5 py-8 text-center text-neutral-400 text-sm"
           >
             No bets placed yet.
           </div>
@@ -222,7 +224,7 @@ const betTypeEntries = computed(() => {
             v-else
             class="divide-y divide-neutral-800/50"
           >
-            <div class="grid grid-cols-6 gap-2 px-5 py-2 text-[10px] uppercase tracking-widest text-neutral-600">
+            <div class="grid grid-cols-6 gap-2 px-5 py-2 text-[10px] uppercase tracking-widest text-neutral-400">
               <span class="col-span-2">Bet Type</span>
               <span class="text-right">Placed</span>
               <span class="text-right">W / L</span>
@@ -234,7 +236,7 @@ const betTypeEntries = computed(() => {
               :key="betType"
               class="grid grid-cols-6 gap-2 px-5 py-2 text-sm hover:bg-neutral-800/30"
             >
-              <span class="col-span-2 font-mono text-neutral-300 text-xs">{{ betType }}</span>
+              <span class="col-span-2 font-mono text-neutral-300 text-xs">{{ betTypeLabel(betType) }}</span>
               <span class="text-right font-mono text-neutral-400">{{ stats.timesPlaced }}</span>
               <span class="text-right font-mono text-neutral-400">{{ stats.won }} / {{ stats.lost }}</span>
               <span class="text-right font-mono text-neutral-400">{{ formatCents(stats.totalWagered) }}</span>
@@ -253,7 +255,7 @@ const betTypeEntries = computed(() => {
         v-else
         class="rounded-xl bg-neutral-900/80 border border-neutral-800 px-5 py-12 text-center"
       >
-        <p class="text-neutral-500 text-sm">
+        <p class="text-neutral-400 text-sm">
           No active session. Start a game to see analysis here.
         </p>
       </div>

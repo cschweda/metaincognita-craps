@@ -64,7 +64,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
         </button>
         <span
           v-else
-          class="text-xs text-neutral-600 select-none"
+          class="text-xs text-neutral-400 select-none"
         >
           <span class="text-amber-500/60">Craps</span> Simulator
         </span>
@@ -74,7 +74,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
         class="flex items-center gap-1"
       >
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-        <span class="text-[10px] text-neutral-500">Session active</span>
+        <span class="text-[10px] text-neutral-400">Session active</span>
       </div>
     </nav>
 
@@ -90,7 +90,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
           class="flex items-center gap-1.5 text-xs transition-colors"
           :class="route.path === '/history'
             ? 'text-amber-400'
-            : 'text-neutral-500 hover:text-neutral-300'"
+            : 'text-neutral-400 hover:text-neutral-300'"
           @click="navigateTo('/history')"
         >
           <UIcon
@@ -103,7 +103,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
           class="flex items-center gap-1.5 text-xs transition-colors"
           :class="route.path === '/analysis'
             ? 'text-amber-400'
-            : 'text-neutral-500 hover:text-neutral-300'"
+            : 'text-neutral-400 hover:text-neutral-300'"
           @click="navigateTo('/analysis')"
         >
           <UIcon
@@ -117,7 +117,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
         href="https://github.com/cschweda/metaincognita-craps"
         target="_blank"
         rel="noopener noreferrer"
-        class="flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-300 transition-colors"
+        class="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
       >
         <UIcon
           name="i-simple-icons-github"
@@ -134,6 +134,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
       :ui="{ footer: 'justify-end' }"
     >
       <template #body>
+        <StatsSessionRecap class="mb-4" />
         <p class="text-neutral-400 text-sm">
           Your current session will be lost if you reset. Are you sure you want to return to setup?
         </p>

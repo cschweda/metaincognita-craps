@@ -1,8 +1,10 @@
-import type { GamePhase, BetType } from '~/utils/betTypes'
+import type { ActiveBet, GamePhase, BetType } from '~/utils/betTypes'
+import { ONE_ROLL_BETS } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 import { formatCents, formatPercent } from '~/utils/format'
 import { applyRatio, getMaxLayOdds } from '~/engine/payouts'
 import { expectedLoss, houseEdge, passWithOddsEdge } from '~/engine/edge'
+import { resolveSingleBet } from '~/engine/resolution'
 
 export interface Recommendation {
   /** Bold headline: what happened or what to do */
@@ -30,6 +32,35 @@ export function useAdvisor() {
   /** Config stores fractions (0.01414); the advisor displays percents (1.41). */
   const pct = (edge: number) => +(edge * 100).toFixed(2)
 
+  /** What a "DO THIS" flat bet puts down: the selected chip, kept within the table minimum and the bankroll, in whole dollars so a win is paid in full. */
+  function advisorBetAmount(): number {
+    const min = store.tableRules.minBet
+    return Math.max(min, Math.floor(Math.min(store.selectedChipValue, store.hero?.bankroll ?? 0) / 100) * 100)
+  }
+
+  /**
+   * Zero edge is not zero risk: say so when a seven-out would take a real bite
+   * out of the money. Every bet is run through the resolver, because a 7 also
+   * pays some of them (Lays, Don't Come). One-roll bets are gone by then.
+   */
+  function bankrollRisk(type: BetType, amount: number, advice: string): string[] {
+    const adding: ActiveBet = {
+      id: 'risk', type, owner: 'hero', amount, oddsAmount: 0, pointNumber: store.point,
+      isContract: false, isWorking: true, status: 'active', placedOnRoll: 0, resolvedOnRoll: null
+    }
+    const seven = { die1: 3, die2: 4, total: 7, isHard: false }
+    const net = [...store.heroBets, adding]
+      .filter(b => b.status !== 'resolved' && !ONE_ROLL_BETS.includes(b.type))
+      // A Come bet still in the Come box will have a point by the time it can lose to a 7
+      .map(b => b.pointNumber === null ? { ...b, pointNumber: store.point } : b)
+      .reduce((sum, b) => sum + (resolveSingleBet(b, seven, 'POINT_PHASE', store.tableRules, store.point)?.netGain ?? 0), 0)
+    const total = (store.hero?.bankroll ?? 0) + store.onTable('hero')
+    const share = total > 0 ? -net / total : 0
+    return share >= 0.1
+      ? [`Mind your bankroll: with this bet working, a seven-out would cost you ${fc(-net)}, ${Math.round(share * 100)}% of everything you have. ${advice}`]
+      : []
+  }
+
   function getRecommendations(): Recommendation[] {
     const recs: Recommendation[] = []
     const phase = store.phase as GamePhase
@@ -38,7 +69,8 @@ export function useAdvisor() {
     const hero = store.hero
     if (!hero) return recs
 
-    const min = store.tableRules.minBet
+    const stake = advisorBetAmount()
+    const rollButton = store.shooterSeat === 0 ? 'Shoot' : 'Roll'
     const hasPass = heroBets.some(b => b.type === 'pass')
     const hasDontPass = heroBets.some(b => b.type === 'dontPass')
     const passBet = heroBets.find(b => b.type === 'pass')
@@ -130,13 +162,13 @@ export function useAdvisor() {
       if (!hasPass && !hasDontPass) {
         recs.push({
           action: 'Place a bet on the Pass Line',
-          where: `Click the large "PASS LINE" area at the bottom of the table to bet ${fc(min)}.`,
+          where: `Click the large "PASS LINE" area at the bottom of the table to bet ${fc(stake)}.`,
           betType: 'pass',
           detail: [
             'The Pass Line is the most common bet in craps. You\'re betting WITH the shooter — when the shooter wins, you win.',
             `On this "come-out" roll, three things can happen:`,
-            `7 or 11 = You WIN immediately! You get your ${fc(min)} bet back plus ${fc(min)} in winnings.`,
-            `2, 3, or 12 = You LOSE your ${fc(min)} bet. (This is called "craps.")`,
+            `7 or 11 = You WIN immediately! You get your ${fc(stake)} bet back plus ${fc(stake)} in winnings.`,
+            `2, 3, or 12 = You LOSE your ${fc(stake)} bet. (This is called "craps.")`,
             `Any other number (4, 5, 6, 8, 9, 10) = That number becomes "the point." The game continues and you need the shooter to roll that number again before rolling a 7.`,
             `The house edge is just 1.41% — meaning the casino keeps about $1.41 for every $100 you bet over time. This is one of the best bets in any casino.`
           ],
@@ -145,7 +177,7 @@ export function useAdvisor() {
         })
         recs.push({
           action: 'Or bet on Don\'t Pass (the opposite)',
-          where: `Click the "DON'T PASS BAR" area just above the Pass Line to bet ${fc(min)}.`,
+          where: `Click the "DON'T PASS BAR" area just above the Pass Line to bet ${fc(stake)}.`,
           betType: 'dontPass',
           detail: [
             'Don\'t Pass is the opposite of the Pass Line — you\'re betting AGAINST the shooter.',
@@ -161,7 +193,7 @@ export function useAdvisor() {
       } else {
         recs.push({
           action: 'Ready to roll!',
-          where: 'Click the green "Roll Dice" button below the table.',
+          where: `Click the green "${rollButton}" button below the table.`,
           betType: null,
           detail: hasPass
             ? [
@@ -192,17 +224,20 @@ export function useAdvisor() {
       const oddsPayStr = ODDS_PAYOUTS[point] ?? '?'
 
       // Recommend odds
-      if (hasPass && !hasPassOdds && passBet) {
-        const maxOdds = passBet.amount * maxMultiple
+      // Whole dollars, and no more than the bankroll covers: what the button really bets
+      const maxOdds = (passBet?.amount ?? 0) * maxMultiple
+      const oddsStake = Math.floor(Math.min(maxOdds, hero.bankroll) / 100) * 100
+      if (hasPass && !hasPassOdds && passBet && oddsStake > 0) {
         recs.push({
           action: 'Take Odds behind your Pass Line bet',
-          where: `Click the dashed "ODDS" area just above your Pass Line chip, or click the "Max Odds" button in the control bar to place ${fc(maxOdds)}.`,
+          where: `Click the dashed "ODDS" area just above your Pass Line chip, or click the "Max Odds" button in the control bar to place ${fc(oddsStake)}.`,
           betType: 'passOdds',
           detail: [
             `This is the single most important thing to learn in craps: the Odds bet.`,
             `What it is: An extra bet you can place behind your Pass Line bet after a point is established. It pays at "true odds" — the mathematically fair rate — with ZERO house edge. The casino makes nothing on this bet.`,
-            `How much: This table allows ${oddsMultiple} odds. On point ${point}, you can bet up to ${maxMultiple}× your Pass bet = ${fc(maxOdds)}.`,
-            `What it pays: If ${point} hits before 7, your odds bet pays ${oddsPayStr}. So ${fc(maxOdds)} in odds wins ${fc(applyRatio(maxOdds, crapsConfig.payouts.passOdds[point]!))}.`,
+            `How much: This table allows ${oddsMultiple} odds. On point ${point}, you can bet up to ${maxMultiple}× your Pass bet = ${fc(maxOdds)}.${oddsStake < maxOdds ? ` Your bankroll covers ${fc(oddsStake)}.` : ''}`,
+            `What it pays: If ${point} hits before 7, your odds bet pays ${oddsPayStr}. So ${fc(oddsStake)} in odds wins ${fc(applyRatio(oddsStake, crapsConfig.payouts.passOdds[point]!))}.`,
+            ...bankrollRisk('passOdds', oddsStake, 'Smaller odds keep you in the game longer at the same 0% edge.'),
             `Why it matters: Your Pass Line bet has a 1.41% edge. Every dollar you move to Odds has a 0% edge. Maxing your odds dilutes the overall house advantage to about ${formatPercent(passWithOddsEdge(multiplesMap ?? {}))} at this table. Take as much as your bankroll comfortably allows.`
           ],
           priority: 'strong',
@@ -230,7 +265,7 @@ export function useAdvisor() {
       if (hasDontPass && !hasPass && hasDontPassOdds && dontComeCount < 2 && !pendingDontCome) {
         recs.push({
           action: 'Place a Don\'t Come bet for more action',
-          where: `Click the "DON'T COME BAR" area above Come to bet ${fc(min)}.`,
+          where: `Click the "DON'T COME BAR" area above Come to bet ${fc(stake)}.`,
           betType: 'dontCome',
           detail: [
             'A Don\'t Come bet is a new Don\'t Pass bet made during the point phase, so it stays on the same side as the bet you already have.',
@@ -243,12 +278,13 @@ export function useAdvisor() {
       if (hasPass && hasPassOdds && comeCount < 2 && !pendingCome) {
         recs.push({
           action: 'Place a Come bet for more action',
-          where: `Click the large "COME" area in the center of the table to bet ${fc(min)}.`,
+          where: `Click the large "COME" area in the center of the table to bet ${fc(stake)}.`,
           betType: 'come',
           detail: [
             `A Come bet works exactly like a new Pass Line bet, but you can place it during the point phase.`,
             `On the next roll: 7 or 11 = your Come bet wins. 2/3/12 = it loses. Any other number becomes YOUR "come point" — the chip moves to that number box, and you need that number before 7.`,
             `Once your Come point is established, you can (and should!) take odds behind it — same 0% edge as Pass odds.`,
+            ...bankrollRisk('come', stake, 'You can also just wait for the bets you have.'),
             `Having 2-3 numbers working with odds is called the "Three Point Molly" — a textbook grinding strategy. You currently have ${comeCount} come bet${comeCount !== 1 ? 's' : ''}, so adding ${comeCount === 0 ? '1-2 more' : '1 more'} gives you more ways to win on each roll.`
           ],
           priority: 'good',
@@ -260,7 +296,7 @@ export function useAdvisor() {
       if (recs.filter(r => !r.priority.startsWith('result')).length === 0) {
         recs.push({
           action: `Point is ${point} — roll the dice`,
-          where: 'Click "Roll Dice" to continue.',
+          where: `Click "${rollButton}" to continue.`,
           betType: null,
           detail: [
             hasDontPass && !hasPass
@@ -436,7 +472,7 @@ export function useAdvisor() {
           if (store.tableRules.buyVigTiming === 'on_win') {
             available.push({ name: `Buy ${num}`, type: buyType, where: `"${num}" number box (Buy bet)`, edge: pct(edges.buy4VigOnWin), pays: '2:1 minus 5% vig on win', note: `Much better than Place ${num} (6.67%). Always Buy, never Place, on 4 and 10.`, rating: 'good' })
           } else {
-            available.push({ name: `Place ${num}`, type: placeType, where: `"${num}" number box at top of table`, edge: pct(edges.place4), pays: '9:5', note: 'High edge. Consider a Buy bet if vig-on-win is available.', rating: 'bad' })
+            available.push({ name: `Buy ${num}`, type: buyType, where: `"${num}" number box (Buy bet)`, edge: pct(houseEdge(buyType, store.tableRules)), pays: '2:1, with a 5% vig paid up front', note: `Still cheaper than Place ${num} (6.67%), even paying the vig up front.`, rating: 'ok' })
           }
         }
       }
@@ -522,7 +558,7 @@ export function useAdvisor() {
 
     // Seven-out
     if (roll.total === 7 && resolutions.some(r => r.betType === 'pass' && r.outcome === 'lose')) {
-      paras.push('Seven-out! Rolling a 7 during the point phase is the worst outcome for Pass Line bettors. Your Pass Line, any Odds, Come bets, and Place bets all lose.')
+      paras.push('Seven-out! Rolling a 7 during the point phase is the worst outcome for Pass Line bettors. Your Pass Line bet and its Odds lose, and so do Come and Place bets working on a number.')
       paras.push('The dice pass to the next shooter. Place a new line bet for the next come-out roll.')
     }
 
@@ -613,13 +649,15 @@ export function useAdvisor() {
     if (betStats.field && betStats.field.timesPlaced > 10) {
       const edge = betStats.field.totalWagered > 0 ? ((Math.abs(betStats.field.netProfitLoss) / betStats.field.totalWagered) * 100).toFixed(1) : '0'
       const theoretical = store.tableRules.fieldTwelvePayout === 3 ? '2.78' : '5.56'
-      insights.push(`Field: ${betStats.field.won}W / ${betStats.field.lost}L — ${edge}% actual (theoretical: ${theoretical}%).`)
+      const dir = betStats.field.netProfitLoss >= 0 ? 'winning' : 'losing'
+      insights.push(`Field: ${betStats.field.won}W / ${betStats.field.lost}L — ${dir} at ${edge}% (theoretical: losing at ${theoretical}%).`)
     }
 
     return insights
   }
 
   return {
+    advisorBetAmount,
     getRecommendations,
     getSessionInsights
   }
