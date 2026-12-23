@@ -134,6 +134,7 @@ const hasActiveSession = computed(() => store.phase !== 'SETUP')
       :ui="{ footer: 'justify-end' }"
     >
       <template #body>
+        <StatsSessionRecap class="mb-4" />
         <p class="text-neutral-400 text-sm">
           Your current session will be lost if you reset. Are you sure you want to return to setup?
         </p>

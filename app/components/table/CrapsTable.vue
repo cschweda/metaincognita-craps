@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import type { ActiveBet } from '~/utils/betTypes'
 import { BET_TYPE_TO_ZONE, betTypeToNumber, isBuyBet, isLayBet } from '~/utils/betTypes'
+import type { PayoutEffect } from './PayoutEffects.vue'
 import { zoneDescriptions } from '~/utils/zoneDescriptions'
 
 interface Props {
+  /** The other players' bets */
+  otherBets?: ActiveBet[]
+  effects?: PayoutEffect[]
+  /** Phones show one half of the layout at a time. */
+  view?: 'full' | 'main' | 'center'
   activeBets?: ActiveBet[]
   disabledZones?: Set<string>
   puckState?: 'ON' | 'OFF'
@@ -22,6 +28,9 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   activeBets: () => [],
+  otherBets: () => [],
+  effects: () => [],
+  view: 'full',
   disabledZones: () => new Set<string>(),
   puckState: 'OFF',
   puckPoint: null,
@@ -32,6 +41,8 @@ const props = withDefaults(defineProps<Props>(), {
   fieldTwelvePayout: 3,
   numberBetMode: 'place'
 })
+
+const VIEW_BOX = { full: '-20 -20 1240 640', main: '20 4 700 596', center: '724 4 456 500' }
 
 /** State classes shared by every betting zone. */
 function zoneClass(zoneId: string) {
@@ -152,10 +163,10 @@ const puckY = computed(() => {
 <template>
   <div class="relative">
     <svg
-      viewBox="-20 -20 1240 640"
+      :viewBox="VIEW_BOX[view]"
       xmlns="http://www.w3.org/2000/svg"
       class="craps-table w-full h-auto select-none"
-      :class="{ 'study-mode': studyMode }"
+      :class="{ 'study-mode': studyMode, 'compact': view !== 'full' }"
       role="group"
       :aria-label="'Craps table'"
       @mousemove="handleStudyMouseMove"
@@ -1440,7 +1451,11 @@ const puckY = computed(() => {
       </g>
 
       <!-- ==================== ACTIVE BET CHIPS ==================== -->
-      <TableBetChipsLayer :bets="activeBets" />
+      <TableBetChipsLayer
+        :bets="activeBets"
+        :other-bets="otherBets"
+        :large="view !== 'full'"
+      />
 
       <!-- ==================== PUCK ==================== -->
       <g
@@ -1480,6 +1495,8 @@ const puckY = computed(() => {
           >ON</text>
         </g>
       </g>
+
+      <TablePayoutEffects :effects="effects" />
     </svg>
 
     <!-- Study mode tooltip -->
@@ -1829,5 +1846,20 @@ const puckY = computed(() => {
 .zone:focus-visible .zone-fill-odds-area {
   stroke: #fbbf24;
   stroke-width: 3;
+}
+
+/* ===== Phone layout: larger print ===== */
+.compact .label-payout,
+.compact .label-prop-payout {
+  font-size: 15px;
+}
+.compact .label-field-pay {
+  font-size: 13px;
+}
+.compact .label-prop {
+  font-size: 14px;
+}
+.compact .label-prop-sub {
+  font-size: 11px;
 }
 </style>

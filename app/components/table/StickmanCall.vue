@@ -28,7 +28,7 @@ const colorClass = computed(() => {
   <div
     v-if="store.stickmanCall"
     :key="callKey"
-    class="stickman-call pointer-events-none px-5 py-2 rounded-lg border backdrop-blur-sm text-center font-bold text-lg tracking-wide shadow-xl"
+    class="stickman-call pointer-events-none px-5 py-1 rounded-lg border backdrop-blur-sm text-center font-bold text-lg tracking-wide shadow-xl"
     :class="colorClass"
   >
     {{ store.stickmanCall }}
