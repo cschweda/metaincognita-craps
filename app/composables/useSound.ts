@@ -1,73 +1,98 @@
-type Cue = 'chip' | 'dice' | 'win' | 'lose' | 'sevenOut'
+import { initCasinoAudio, play, setOnFloor, setSoundOn } from '~/utils/casinoAudio'
 
-const KEY = 'craps-simulator-sound'
-let ctx: AudioContext | null = null
+/** The setting of the first, single sound switch ('on' or 'off'). */
+const OLD_KEY = 'craps-simulator-sound'
 
-/** Small synthesised table sounds: nothing to download. Off until switched on. */
-export function useSound() {
-  const enabled = useState('sound', () => {
-    try {
-      return localStorage.getItem(KEY) === 'on'
-    } catch {
-      return false
+/** A visitor who had switched the old table sounds off keeps the game sound off. */
+function carryOverOldSetting() {
+  try {
+    const old = localStorage.getItem(OLD_KEY)
+    localStorage.removeItem(OLD_KEY)
+    if (old === 'off') setSoundOn('game', false)
+  } catch { /* storage unavailable: nothing was saved */ }
+}
+
+/** For the layout: starts the audio, and puts the crowd on the setup page and at the table. */
+export function useCasinoSound() {
+  const route = useRoute()
+  let undo = () => {}
+  onMounted(() => {
+    carryOverOldSetting()
+    undo = initCasinoAudio()
+  })
+  watch(() => route.path, path => setOnFloor(path === '/' || path === '/table'), { immediate: true })
+  onBeforeUnmount(() => {
+    undo()
+    setOnFloor(false)
+  })
+}
+
+/** A roll that wins this many times what was on the table gets the big fanfare. */
+const BIG_WIN = 5
+
+/**
+ * For the table page: every game sound. It listens to the store, so a sound
+ * plays when the screen changes, however the change came about. `controls` are
+ * the page's own buttons.
+ */
+export function useTableSound(controls: { rapidPlay: Ref<boolean>, autoRoll: Ref<boolean>, others: () => unknown[] }) {
+  const store = useCrapsStore()
+  let later: ReturnType<typeof setTimeout> | undefined
+  onBeforeUnmount(() => clearTimeout(later))
+
+  /** The hero's result, commission included; null if the roll decided nothing. */
+  function heroNet(): number | null {
+    if (!store.lastResolutions.some(r => r.owner === 'hero')) return null
+    return store.rollHistory[0]?.net ?? 0
+  }
+  function playResult(net: number | null, staked: number) {
+    if (net === null) return
+    if (net > 0) {
+      play('chips', 7)
+      play(net >= staked * BIG_WIN ? 'bigWin' : 'win')
+    } else {
+      play(net < 0 ? 'lose' : 'push')
+    }
+  }
+
+  watch(() => ({
+    playing: store.phase !== 'SETUP',
+    inAir: store.diceInAir,
+    roll: store.rollNumber,
+    point: store.point,
+    staked: store.onTable('hero'),
+    bets: store.heroBets.length,
+    boughtIn: store.hero?.startingBankroll ?? 0,
+    chip: store.selectedChipValue
+  }), (now, was) => {
+    if (!now.playing || !was.playing) return // a session being loaded or cleared
+    const rapid = controls.rapidPlay.value
+
+    if (now.roll !== was.roll) {
+      // Rapid play has no dice to watch and rolls too fast to play along with.
+      if (rapid) return
+      const net = heroNet()
+      if (store.stickmanCallType === 'sevenout') {
+        // The stickman's bell first, then what the hand did for you.
+        play('alert')
+        later = setTimeout(() => playResult(net, was.staked), 600)
+        return
+      }
+      if (was.point === null && now.point !== null) play('drop') // the puck goes down
+      playResult(net, was.staked)
+    } else if (now.inAir && !was.inAir) {
+      if (!rapid) play('dice', 2)
+    } else if (now.boughtIn !== was.boughtIn) {
+      play('chips', 10)
+    } else if (now.staked !== was.staked) {
+      if (rapid && controls.autoRoll.value) return
+      const oneBet = now.staked > was.staked && now.bets - was.bets <= 1
+      if (oneBet) play('chip')
+      else play('chips', Math.abs(now.bets - was.bets) + 2)
+    } else if (now.chip !== was.chip) {
+      play('chip')
     }
   })
 
-  function tone(freq: number, at: number, length: number, gain = 0.12, type: OscillatorType = 'sine') {
-    const osc = ctx!.createOscillator()
-    const vol = ctx!.createGain()
-    const start = ctx!.currentTime + at
-    osc.type = type
-    osc.frequency.value = freq
-    vol.gain.setValueAtTime(gain, start)
-    vol.gain.exponentialRampToValueAtTime(0.001, start + length)
-    osc.connect(vol).connect(ctx!.destination)
-    osc.start(start)
-    osc.stop(start + length)
-  }
-
-  /** A short knock: clay on clay, or a die on the wall. */
-  function knock(at: number, freq: number, gain: number) {
-    const frames = Math.floor(ctx!.sampleRate * 0.04)
-    const buffer = ctx!.createBuffer(1, frames, ctx!.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames) ** 3
-    const src = ctx!.createBufferSource()
-    const band = ctx!.createBiquadFilter()
-    const vol = ctx!.createGain()
-    src.buffer = buffer
-    band.type = 'bandpass'
-    band.frequency.value = freq
-    vol.gain.value = gain
-    src.connect(band).connect(vol).connect(ctx!.destination)
-    src.start(ctx!.currentTime + at)
-  }
-
-  const CUES: Record<Cue, () => void> = {
-    chip: () => {
-      knock(0, 3200, 0.5)
-      knock(0.05, 4200, 0.3)
-    },
-    dice: () => [0, 0.09, 0.2, 0.34, 0.5, 0.62].forEach((at, i) => knock(at, 1400 + (i % 3) * 500, 0.7 - i * 0.08)),
-    win: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.35)),
-    lose: () => tone(196, 0, 0.3, 0.1, 'triangle'),
-    sevenOut: () => [311, 247, 165].forEach((f, i) => tone(f, i * 0.2, 0.5, 0.12, 'triangle'))
-  }
-
-  function play(cue: Cue) {
-    if (!enabled.value || typeof AudioContext === 'undefined') return
-    ctx ??= new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume()
-    CUES[cue]()
-  }
-
-  function toggleSound() {
-    enabled.value = !enabled.value
-    try {
-      localStorage.setItem(KEY, enabled.value ? 'on' : 'off')
-    } catch { /* storage unavailable */ }
-    play('chip')
-  }
-
-  return { soundOn: enabled, toggleSound, play }
+  watch([controls.rapidPlay, controls.autoRoll, controls.others], () => play('button'))
 }
