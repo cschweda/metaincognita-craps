@@ -4,11 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Sound
+- **Two sound switches in the top bar of every page, both on to start with**: *Game sound* (dice, chips, the puck, wins and losses) and *Casino crowd* (a casino floor around you, on the setup page and at the table). Your choice is remembered.
+- Win and lose sounds follow what the whole roll did for you: a small win beside a bigger loss sounds like a loss. The seven-out has a bell of its own.
+- Rapid play has no dice or result sounds.
+- Replaces the table's single, off-by-default sound button. If you had switched that off, the game sound stays off.
+
 ### A livelier table
 - **The other players' chips are on the felt**, one colour per player, matched on the Players tab.
 - **Chips move**: they drop when you bet, slide to you when they win and to the dealer when they lose, from the spot the bet was on.
 - **Seven-out moment**: who shot, how many rolls and points, and what the hand did for you. Long hands get a "Hot hand" badge.
-- **Table sounds**, off until you switch them on.
 
 ### Math review
 - **The luck meter waits until it can be right.** Its percentile assumed a bell curve from the first roll, so one lost Any 7 "beat 33% of players" (really none). It now appears once the bets made support it, and is then within about 5 points.
