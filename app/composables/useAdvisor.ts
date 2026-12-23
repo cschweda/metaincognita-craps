@@ -32,10 +32,10 @@ export function useAdvisor() {
   /** Config stores fractions (0.01414); the advisor displays percents (1.41). */
   const pct = (edge: number) => +(edge * 100).toFixed(2)
 
-  /** What a "DO THIS" flat bet puts down: the selected chip, kept within the table minimum and the bankroll. */
+  /** What a "DO THIS" flat bet puts down: the selected chip, kept within the table minimum and the bankroll, in whole dollars so a win is paid in full. */
   function advisorBetAmount(): number {
     const min = store.tableRules.minBet
-    return Math.max(min, Math.min(store.selectedChipValue, store.hero?.bankroll ?? 0))
+    return Math.max(min, Math.floor(Math.min(store.selectedChipValue, store.hero?.bankroll ?? 0) / 100) * 100)
   }
 
   /**
@@ -472,7 +472,7 @@ export function useAdvisor() {
           if (store.tableRules.buyVigTiming === 'on_win') {
             available.push({ name: `Buy ${num}`, type: buyType, where: `"${num}" number box (Buy bet)`, edge: pct(edges.buy4VigOnWin), pays: '2:1 minus 5% vig on win', note: `Much better than Place ${num} (6.67%). Always Buy, never Place, on 4 and 10.`, rating: 'good' })
           } else {
-            available.push({ name: `Place ${num}`, type: placeType, where: `"${num}" number box at top of table`, edge: pct(edges.place4), pays: '9:5', note: 'High edge. Consider a Buy bet if vig-on-win is available.', rating: 'bad' })
+            available.push({ name: `Buy ${num}`, type: buyType, where: `"${num}" number box (Buy bet)`, edge: pct(houseEdge(buyType, store.tableRules)), pays: '2:1, with a 5% vig paid up front', note: `Still cheaper than Place ${num} (6.67%), even paying the vig up front.`, rating: 'ok' })
           }
         }
       }
@@ -558,7 +558,7 @@ export function useAdvisor() {
 
     // Seven-out
     if (roll.total === 7 && resolutions.some(r => r.betType === 'pass' && r.outcome === 'lose')) {
-      paras.push('Seven-out! Rolling a 7 during the point phase is the worst outcome for Pass Line bettors. Your Pass Line, any Odds, Come bets, and Place bets all lose.')
+      paras.push('Seven-out! Rolling a 7 during the point phase is the worst outcome for Pass Line bettors. Your Pass Line bet and its Odds lose, and so do Come and Place bets working on a number.')
       paras.push('The dice pass to the next shooter. Place a new line bet for the next come-out roll.')
     }
 
@@ -649,7 +649,8 @@ export function useAdvisor() {
     if (betStats.field && betStats.field.timesPlaced > 10) {
       const edge = betStats.field.totalWagered > 0 ? ((Math.abs(betStats.field.netProfitLoss) / betStats.field.totalWagered) * 100).toFixed(1) : '0'
       const theoretical = store.tableRules.fieldTwelvePayout === 3 ? '2.78' : '5.56'
-      insights.push(`Field: ${betStats.field.won}W / ${betStats.field.lost}L — ${edge}% actual (theoretical: ${theoretical}%).`)
+      const dir = betStats.field.netProfitLoss >= 0 ? 'winning' : 'losing'
+      insights.push(`Field: ${betStats.field.won}W / ${betStats.field.lost}L — ${dir} at ${edge}% (theoretical: losing at ${theoretical}%).`)
     }
 
     return insights

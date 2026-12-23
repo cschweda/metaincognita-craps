@@ -143,8 +143,7 @@ describe('challenges and records', () => {
   })
 
   it('sharp player depends on the price paid, not the result', () => {
-    const { store } = game()
-    const view = (expectedLoss: number) => ({ worth: 0, startingBankroll: 50000, busted: false, stats: { ...store.sessionStats, totalWagered: 200000, expectedLoss } })
+    const view = (cost: number) => ({ worth: 0, startingBankroll: 50000, busted: false, rolls: 50, wagered: 200000, cost })
     const sharp = findChallenge('sharp')!
     expect(sharp.judge(view(1500))).toBe('won')
     expect(sharp.judge(view(2800))).toBe('lost')

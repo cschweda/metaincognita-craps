@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import type { GamePhase, DiceRoll, ActiveBet, BetResolution, TableRules, PlayerState, SessionStats } from '~/utils/betTypes'
 import { resetBetIdCounter, syncBetIdCounter } from '~/utils/betTypes'
 import { parseSession } from '~/utils/session'
-import type { ChallengeId, ChallengeResult } from '~/utils/challenges'
+import type { ChallengeId, ChallengeResult, ChallengeView } from '~/utils/challenges'
 import { findChallenge } from '~/utils/challenges'
 import { updateRecords } from '~/utils/records'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
@@ -113,6 +113,24 @@ export const useCrapsStore = defineStore('craps', {
     netFor() {
       return (player: PlayerState): number =>
         player.bankroll + this.onTable(player.id) - player.startingBankroll
+    },
+
+    /**
+     * The hero's standing in a challenge. Only settled wagers count: chips
+     * still on the felt (OFF odds, say) can be taken back undecided.
+     */
+    challengeView(): ChallengeView | null {
+      const hero = this.players.find(p => p.isHero)
+      if (!hero) return null
+      const live = this.activeBets.filter(b => b.owner === hero.id && b.status !== 'resolved')
+      return {
+        worth: hero.bankroll + this.onTable(hero.id),
+        startingBankroll: hero.startingBankroll,
+        busted: hero.isBusted,
+        rolls: this.sessionStats.rollsWitnessed,
+        wagered: this.sessionStats.totalWagered - this.onTable(hero.id),
+        cost: this.sessionStats.expectedLoss - live.reduce((sum, b) => sum + (b.expectedLoss ?? 0), 0)
+      }
     },
 
     currentShooter: (state): PlayerState | undefined => state.players[state.shooterSeat],
@@ -479,14 +497,9 @@ export const useCrapsStore = defineStore('craps', {
     /** Settle the running challenge if the last roll decided it. The verdict is final. */
     judgeChallenge() {
       const challenge = findChallenge(this.challengeId)
-      const hero = this.hero
-      if (!challenge || !hero || this.challengeResult) return
-      this.challengeResult = challenge.judge({
-        worth: hero.bankroll + this.onTable('hero'),
-        startingBankroll: hero.startingBankroll,
-        busted: hero.isBusted,
-        stats: this.sessionStats
-      })
+      const view = this.challengeView
+      if (!challenge || !view || this.challengeResult) return
+      this.challengeResult = challenge.judge(view)
       if (this.challengeResult) this.saveRecords()
     },
 
