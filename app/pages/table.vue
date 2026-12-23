@@ -4,7 +4,7 @@ import { BET_TYPE_TO_ZONE, formatBetTarget, HOP_COMBOS } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 import { rollDice } from '~/engine/rng'
 import { edgeGivenUp } from '~/engine/edge'
-import { canRemoveBet, findStack, fitBetAmount, isCenterBet, isOddsType, listOddsRoom } from '~/engine/betting'
+import { canCoverLineBet, canRemoveBet, findStack, fitBetAmount, isCenterBet, isOddsType, listOddsRoom } from '~/engine/betting'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 import { findChallenge } from '~/utils/challenges'
 import type { Spot } from '~/utils/feltSpots'
@@ -378,12 +378,12 @@ const heroHasLineBet = computed(() =>
 // (Requiring a line bet in every phase soft-locked the table: take down a
 // Don't Pass after the point and you could neither roll nor — since line
 // bets only go up on the come-out — ever place another one.)
-// A shooter who cannot cover a line bet but still has chips working (a Come
-// bet cannot be taken down) is let off: the crew throws the dice until those
+// A shooter who cannot cover a line bet, even by taking other bets down, but
+// still has chips working (a Come bet cannot be taken down) is let off: the crew throws the dice until those
 // bets are decided (MBS 3.12).
 const needsLineBet = computed(() =>
   store.phase === 'COME_OUT' && store.shooterSeat === 0 && !heroHasLineBet.value
-  && !((store.hero?.bankroll ?? 0) < store.tableRules.minBet && store.heroBets.length > 0)
+  && (store.heroBets.length === 0 || canCoverLineBet(store.hero?.bankroll ?? 0, store.heroBets, store.point, store.tableRules.minBet))
 )
 
 const canRoll = computed(() =>
@@ -436,7 +436,9 @@ const rollBlockedReason = computed(() => {
   if (needsLineBet.value) {
     return heroIsOut.value
       ? 'You are out of chips — start a new game'
-      : 'Place a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
+      : (store.hero?.bankroll ?? 0) < store.tableRules.minBet
+          ? 'Take down a bet to cover a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
+          : 'Place a Pass Line or Don\'t Pass bet first (MBS Rule 3.7)'
   }
   return ''
 })
@@ -481,11 +483,8 @@ const isHotHand = computed(() => store.shooterRollCount >= crapsConfig.stats.hot
 // ── Challenge ──
 const challenge = computed(() => findChallenge(store.challengeId))
 const challengeProgress = computed(() => {
-  const h = store.hero
-  if (!challenge.value || !h) return ''
-  return challenge.value.progress({
-    worth: h.bankroll + store.onTable('hero'), startingBankroll: h.startingBankroll, busted: h.isBusted, stats: store.sessionStats
-  })
+  const view = store.challengeView
+  return challenge.value && view ? challenge.value.progress(view) : ''
 })
 
 // ── Phone layout: one half of the table at a time ──

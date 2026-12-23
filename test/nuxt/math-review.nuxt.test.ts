@@ -4,6 +4,7 @@ import { useGameLoop } from '../../app/composables/useGameLoop'
 import { useBetManager } from '../../app/composables/useBetManager'
 import { useAdvisor } from '../../app/composables/useAdvisor'
 import { betEquity, luckReport, nextRollMoments } from '../../app/engine/luck'
+import { canCoverLineBet } from '../../app/engine/betting'
 import { createSeededRng, rollDice } from '../../app/engine/rng'
 import { ALL_BET_TYPES } from '../../app/utils/betTypes'
 import type { TableRules } from '../../app/utils/betTypes'
@@ -131,6 +132,48 @@ describe('challenges', () => {
     executeRoll(3, 4) // the 7 takes the Come bet and hands back $5 of odds
     expect(store.hero!.bankroll).toBe(500)
     expect(store.challengeResult).toBe('lost')
+  })
+})
+
+describe('findings of the independent review', () => {
+  it('chips on an OFF Place bet do not excuse a shooter from the line', () => {
+    const { store, placeBet, executeRoll, toggleBetWorking } = game({ bankroll: 11500 })
+    placeBet('pass', 1000, 'hero')
+    executeRoll(2, 2)
+    const place = placeBet('place6', 9600, 'hero')!
+    toggleBetWorking(place.id)
+    expect(store.hero!.bankroll).toBeLessThan(1000)
+    expect(canCoverLineBet(900, [place], null, 1000)).toBe(true)
+    // A Come bet with a point cannot be cashed in
+    expect(canCoverLineBet(900, [{ ...place, type: 'come', pointNumber: 5 }], null, 1000)).toBe(false)
+  })
+
+  it('challenges count settled wagers only, so OFF odds add nothing', () => {
+    const { store, placeBet, executeRoll, toggleBetWorking } = game({ challengeId: 'sharp' })
+    placeBet('pass', 1000, 'hero')
+    executeRoll(3, 3)
+    toggleBetWorking(placeBet('passOdds', 5000, 'hero')!.id)
+    executeRoll(1, 1)
+    expect(store.challengeView!.wagered).toBe(0)
+    expect(store.challengeView!.cost).toBeCloseTo(0, 6)
+    executeRoll(3, 4)
+    expect(store.challengeView!.wagered).toBe(1000)
+    expect(store.challengeView!.cost).toBeCloseTo(1000 * 7 / 495, 6)
+  })
+
+  it('advises whole-dollar bets', () => {
+    const { store, advisorBetAmount } = game({ bankroll: 4640 })
+    store.setSelectedChip(10000)
+    expect(advisorBetAmount()).toBe(4600)
+  })
+
+  it('prefers Buy 4 to Place 4 even with the vig up front', () => {
+    const g = game({ tableRules: { buyVigTiming: 'on_bet' } })
+    g.placeBet('pass', 1000, 'hero')
+    g.executeRoll(3, 3)
+    const text = g.getRecommendations().flatMap(r => r.detail).join(' ')
+    expect(text).toContain('Buy 4 — 4.76% edge')
+    expect(text).not.toContain('Place 4 — ')
   })
 })
 

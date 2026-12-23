@@ -13,7 +13,7 @@ const records = loadRecords()
 const rows = computed(() => [
   { label: 'Result', value: formatSignedCents(stats.value.totalProfitLoss) },
   { label: 'House edge predicted', value: formatCents(-Math.round(stats.value.expectedLoss / 100) * 100) },
-  ...(luck.value ? [{ label: 'Luckier than', value: `${Math.min(99, Math.max(1, Math.round(luck.value.percentile * 100)))}% of players` }] : []),
+  ...(luck.value ? [{ label: 'Luckier than', value: `${Math.min(99, Math.max(1, Math.round(luck.value.percentile * 100)))}% of players making exactly these bets` }] : []),
   { label: 'Rolls', value: String(stats.value.rollsWitnessed) },
   { label: 'Longest hand', value: `${stats.value.longestShooterRolls} rolls`, best: `Best ${records.longestHand}` },
   { label: 'Biggest win on one roll', value: formatCents(stats.value.biggestWin), best: `Best ${formatCents(records.biggestWin)}` }
