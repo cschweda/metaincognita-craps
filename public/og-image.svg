@@ -121,7 +121,7 @@
   <!-- title block -->
   <g>
     <text x="64" y="118" font-family="'Fira Code', Menlo, monospace" font-size="58" font-weight="700" fill="#d4a847" filter="url(#glow)">Craps Simulator</text>
-    <text x="66" y="162" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="21" fill="#64748b" letter-spacing="1">Full table &#183; 44 bet types &#183; A real-time advisor that explains the math</text>
+    <text x="66" y="162" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="21" fill="#64748b" letter-spacing="1">Real table &#183; Advisor that explains the math &#183; Desktop and phone</text>
     <text x="66" y="200" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#a1a1aa" letter-spacing="5">EVERY BET RANKED. EVERY ROLL COUNTED. NO SUCKER BETS.</text>
   </g>
 
@@ -133,6 +133,10 @@
     <text x="270" y="255" fill="#7ee0a6">Odds 0% edge</text>
     <rect x="418" y="232" width="164" height="34" rx="8" fill="#10182e" stroke="#f5f0e1" stroke-opacity="0.6"/>
     <text x="432" y="255" fill="#f5f0e1">&#967;&#178;-tested dice</text>
+    <rect x="596" y="232" width="122" height="34" rx="8" fill="#10182e" stroke="#7dd3fc" stroke-opacity="0.6"/>
+    <text x="610" y="255" fill="#7dd3fc">Luck meter</text>
+    <rect x="732" y="232" width="140" height="34" rx="8" fill="#10182e" stroke="#f9a8d4" stroke-opacity="0.6"/>
+    <text x="746" y="255" fill="#f9a8d4">3 challenges</text>
   </g>
 
   <!-- vignette over everything except chrome -->
