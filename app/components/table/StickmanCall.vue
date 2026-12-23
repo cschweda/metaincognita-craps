@@ -3,8 +3,9 @@ const store = useCrapsStore()
 
 const callKey = ref(0)
 
-// Increment key on each new call to restart the fade animation
-watch(() => store.stickmanCall, () => {
+// Increment key on each roll to restart the fade animation. Watching the text
+// alone hid the second of two identical calls in a row.
+watch(() => [store.stickmanCall, store.rollNumber], () => {
   if (store.stickmanCall) {
     callKey.value++
   }

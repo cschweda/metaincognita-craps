@@ -137,15 +137,15 @@ const puckX = computed(() => {
   if (props.puckState === 'ON' && props.puckPoint) {
     return puckPositions[props.puckPoint] ?? 155
   }
-  // OFF position: in Don't Come area
-  return 420
+  // OFF position: left end of the Don't Come bar, clear of its label
+  return 135
 })
 
 const puckY = computed(() => {
   if (props.puckState === 'ON' && props.puckPoint) {
-    return 68 // center of number box row
+    return 25 // top edge of the box, so the number stays readable
   }
-  return 155 // Don't Come area
+  return 132 // Don't Come bar
 })
 </script>
 
@@ -256,7 +256,7 @@ const puckY = computed(() => {
           >4</text>
           <text
             x="155"
-            y="98"
+            y="80"
             class="label-payout"
           >9 to 5</text>
         </g>
@@ -287,7 +287,7 @@ const puckY = computed(() => {
           >5</text>
           <text
             x="255"
-            y="98"
+            y="80"
             class="label-payout"
           >7 to 5</text>
         </g>
@@ -318,7 +318,7 @@ const puckY = computed(() => {
           >SIX</text>
           <text
             x="355"
-            y="98"
+            y="80"
             class="label-payout"
           >7 to 6</text>
         </g>
@@ -349,7 +349,7 @@ const puckY = computed(() => {
           >8</text>
           <text
             x="455"
-            y="98"
+            y="80"
             class="label-payout"
           >7 to 6</text>
         </g>
@@ -380,7 +380,7 @@ const puckY = computed(() => {
           >NINE</text>
           <text
             x="555"
-            y="98"
+            y="80"
             class="label-payout"
           >7 to 5</text>
         </g>
@@ -411,7 +411,7 @@ const puckY = computed(() => {
           >10</text>
           <text
             x="655"
-            y="98"
+            y="80"
             class="label-payout"
           >9 to 5</text>
         </g>
@@ -1452,7 +1452,7 @@ const puckY = computed(() => {
           <circle
             :cx="puckX"
             :cy="puckY"
-            r="20"
+            r="14"
             fill="#111"
             stroke="#555"
             stroke-width="2.5"
@@ -1468,7 +1468,7 @@ const puckY = computed(() => {
           <circle
             :cx="puckX"
             :cy="puckY"
-            r="20"
+            r="14"
             fill="#fff"
             stroke="#333"
             stroke-width="2.5"
@@ -1692,7 +1692,7 @@ const puckY = computed(() => {
 
 /* Field bonus numbers (2 and 12) */
 .label-field-bonus {
-  fill: #ff4444;
+  fill: #ff7676;
   font-family: 'Georgia', 'Times New Roman', serif;
   font-size: 20px;
   font-weight: bold;
@@ -1751,7 +1751,7 @@ const puckY = computed(() => {
 }
 
 .label-prop-large {
-  fill: #ff4444;
+  fill: #ff7676;
   font-family: 'Georgia', 'Times New Roman', serif;
   font-size: 16px;
   font-weight: bold;
@@ -1783,7 +1783,7 @@ const puckY = computed(() => {
 .puck-text-off {
   fill: #fff;
   font-family: 'Arial', sans-serif;
-  font-size: 14px;
+  font-size: 10px;
   font-weight: bold;
   text-anchor: middle;
   dominant-baseline: central;
@@ -1792,7 +1792,7 @@ const puckY = computed(() => {
 .puck-text-on {
   fill: #111;
   font-family: 'Arial', sans-serif;
-  font-size: 14px;
+  font-size: 10px;
   font-weight: bold;
   text-anchor: middle;
   dominant-baseline: central;

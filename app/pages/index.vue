@@ -81,7 +81,7 @@ function startTutorial() {
           <span class="text-amber-400">Craps</span>
           <span class="text-neutral-300"> Simulator</span>
         </h1>
-        <p class="text-neutral-500 text-sm">
+        <p class="text-neutral-400 text-sm">
           Set up your table, pick your stakes, and let it ride.
         </p>
       </div>
@@ -162,14 +162,14 @@ function startTutorial() {
             label="New to craps? Take the guided tutorial"
             @click="startTutorial"
           />
-          <p class="text-neutral-500 text-xs">
+          <p class="text-neutral-400 text-xs">
             One full round, step by step, with every roll explained. About five minutes.
           </p>
         </div>
       </div>
 
       <!-- Footer note -->
-      <p class="text-center text-neutral-600 text-xs">
+      <p class="text-center text-neutral-400 text-xs">
         All amounts are for simulation purposes only. No real money is involved.
       </p>
     </div>

@@ -53,7 +53,7 @@ watch(() => props.index, () => {
       </div>
       <button
         type="button"
-        class="text-[11px] text-neutral-500 hover:text-neutral-300 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
+        class="text-[11px] text-neutral-400 hover:text-neutral-300 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
         @click="$emit('exit')"
       >
         Exit tutorial

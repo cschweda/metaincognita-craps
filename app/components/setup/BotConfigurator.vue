@@ -110,7 +110,7 @@ function onCountChange(value: number | undefined) {
         :key="i"
         class="flex items-center gap-3 rounded-lg bg-neutral-800/50 border border-neutral-700 px-3 py-2"
       >
-        <span class="text-neutral-500 text-xs font-mono w-5">{{ i + 1 }}</span>
+        <span class="text-neutral-400 text-xs font-mono w-5">{{ i + 1 }}</span>
         <span class="text-neutral-300 text-sm font-medium min-w-[10rem]">{{ bot.name }}</span>
         <USelect
           :model-value="bot.strategy"

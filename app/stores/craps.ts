@@ -5,7 +5,7 @@ import { parseSession } from '~/utils/session'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 import { staysUpAfterWin } from '~/engine/betting'
 import { getUpfrontVig } from '~/engine/payouts'
-import { expectedLoss, expectedLossOfRaise } from '~/engine/edge'
+import { edgeGivenUp, expectedLoss, expectedLossOfRaise } from '~/engine/edge'
 import { crapsConfig } from '~~/craps.config'
 
 export const useCrapsStore = defineStore('craps', {
@@ -311,10 +311,14 @@ export const useCrapsStore = defineStore('craps', {
 
     /**
      * Take a bet off the table without action, returning the wager (and any
-     * up-front vig) to its owner. Because the bet never faced a roll's
-     * outcome, it is also backed out of the wagering stats — otherwise
+     * up-front vig) to its owner. Because the bet was never decided, it is
+     * also backed out of the wagering stats — otherwise
      * putting a chip down and picking it back up inflates "total wagered"
      * and dilutes the session's measured house edge.
+     *
+     * The exception is a Don't bet taken down after its point: it has already
+     * run the come-out risk, so it stays on the books, and the advantage given
+     * up is charged on top.
      */
     removeBet(betId: string, refundVig?: number, isUndo = false) {
       const idx = this.activeBets.findIndex(b => b.id === betId)
@@ -325,7 +329,10 @@ export const useCrapsStore = defineStore('craps', {
       if (player) {
         player.bankroll += bet.amount + refund
       }
-      if (player?.isHero) {
+      const givenUp = edgeGivenUp(bet.type, bet.amount, bet.type === 'dontPass' ? this.point : bet.pointNumber)
+      if (player?.isHero && givenUp > 0) {
+        this.sessionStats.expectedLoss += givenUp
+      } else if (player?.isHero) {
         this.sessionStats.totalWagered = Math.max(0, this.sessionStats.totalWagered - bet.amount)
         const stats = this.sessionStats.betTypeStats[bet.type]
         if (stats) {

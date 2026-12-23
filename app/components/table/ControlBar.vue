@@ -73,7 +73,7 @@ const numberModes = [
 
 const phaseBadge = computed(() => {
   if (store.phase === 'COME_OUT') return { label: 'Come Out', color: 'bg-blue-600' }
-  if (store.phase === 'POINT_PHASE') return { label: `Point: ${store.point}`, color: 'bg-amber-600' }
+  if (store.phase === 'POINT_PHASE') return { label: `Point: ${store.point}`, color: 'bg-amber-700' }
   if (store.phase === 'SEVEN_OUT') return { label: 'Seven Out', color: 'bg-red-600' }
   return { label: store.phase, color: 'bg-neutral-600' }
 })
@@ -117,7 +117,7 @@ const rollTooltip = computed(() => {
       :title="rollTooltip"
       class="font-bold tracking-wide"
       :class="[props.canRoll ? 'cursor-pointer' : 'cursor-not-allowed', { 'tutorial-pulse': props.tutorialFocus === 'roll' && props.canRoll }]"
-      :ui="{ base: 'bg-emerald-600 hover:bg-emerald-500 disabled:bg-neutral-700 disabled:text-neutral-500 text-white shadow-lg shadow-emerald-600/30 px-6' }"
+      :ui="{ base: 'bg-emerald-700 hover:bg-emerald-600 disabled:bg-neutral-700 disabled:text-neutral-500 text-white shadow-lg shadow-emerald-600/30 px-6' }"
       @click="$emit('roll')"
     />
 

@@ -3,6 +3,7 @@ import type { BetType } from '~/utils/betTypes'
 import { BET_TYPE_TO_ZONE, formatBetTarget, HOP_COMBOS } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 import { rollDice } from '~/engine/rng'
+import { edgeGivenUp } from '~/engine/edge'
 import { canRemoveBet, findStack, fitBetAmount, isOddsType, listOddsRoom } from '~/engine/betting'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 
@@ -10,6 +11,7 @@ const store = useCrapsStore()
 const router = useRouter()
 const { placeBet, validateBet, removeBet } = useBetManager()
 const { executeRoll } = useGameLoop()
+const { advisorBetAmount } = useAdvisor()
 const { betBeforeRoll, reactToRoll } = useBots()
 const toast = useToast()
 
@@ -138,6 +140,11 @@ function trackedTimeout(fn: () => void, ms: number) {
 
 // ── Take-down mode ──
 const takeDownMode = ref(false)
+/** Don't bet the player has been warned about; a second click removes it. */
+const confirmTakeDown = ref<string | null>(null)
+watch(takeDownMode, () => {
+  confirmTakeDown.value = null
+})
 
 // ── Study mode (pauses game, shows zone explanations on hover) ──
 const studyMode = ref(false)
@@ -328,6 +335,17 @@ function handleZoneClick(zoneId: string) {
         toast.add({ title: 'Cannot take down', description: removal.reason, color: 'warning' })
         return
       }
+      // Taking down a Don't bet after its point hands the house your advantage.
+      const givenUp = edgeGivenUp(bet.type, bet.amount, bet.type === 'dontPass' ? store.point : bet.pointNumber)
+      if (givenUp > 0 && confirmTakeDown.value !== bet.id) {
+        confirmTakeDown.value = bet.id
+        toast.add({
+          title: 'The odds are on your side now',
+          description: `A 7 is likelier than the point, so taking this down gives up about ${formatCents(Math.round(givenUp))}. Click it again to take it down anyway.`,
+          color: 'warning'
+        })
+        return
+      }
       if (removeBet(bet.id)) forgetBet(bet.type, bet.pointNumber)
     }
     return
@@ -487,6 +505,18 @@ function handleRoll() {
   }, rollDelay.value)
 }
 
+/**
+ * A mouse click must not leave focus on a button: Space would then press that
+ * button again (raising a bet) instead of rolling. Keyboard focus is untouched.
+ */
+function keepFocusOffButtons(e: MouseEvent) {
+  const target = e.target as Element
+  if (!target.closest('button') || target.closest('input, select, textarea')) return
+  e.preventDefault()
+  // Still commit whatever was being typed, e.g. a custom chip amount.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+
 // ── Keyboard: spacebar to roll ──
 function onKeydown(e: KeyboardEvent) {
   if (e.target !== document.body && e.target !== document.documentElement) return
@@ -555,13 +585,16 @@ function handleAdvisorBet(betType: BetType) {
     return
   }
 
-  // For all other bets, place at the currently selected chip value
-  bet(betType, chipFor(betType))
+  // Flat bets go down at the amount the advice names
+  bet(betType, advisorBetAmount())
 }
 </script>
 
 <template>
-  <div class="table-page flex-1 bg-neutral-950 flex flex-col min-h-0">
+  <div
+    class="table-page flex-1 bg-neutral-950 flex flex-col min-h-0"
+    @mousedown="keepFocusOffButtons"
+  >
     <!-- Top bar -->
     <header class="relative z-40 flex flex-wrap items-center justify-between gap-y-1 px-4 py-2 bg-neutral-900/80 border-b border-neutral-800">
       <div class="flex items-center gap-3">
@@ -585,13 +618,13 @@ function handleAdvisorBet(betType: BetType) {
         </span>
         <span
           v-if="!heroIsShooting"
-          class="text-xs text-neutral-500 ml-2"
+          class="text-xs text-neutral-400 ml-2"
         >
           Shooter: {{ currentShooterName }}
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-neutral-500 text-xs">Roll #{{ store.rollNumber }}</span>
+        <span class="text-neutral-400 text-xs">Roll #{{ store.rollNumber }}</span>
 
         <template v-if="!tutorialStep">
           <!-- Rapid play toggle -->
@@ -599,7 +632,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="rapidPlay
               ? 'border-amber-500 text-amber-400 bg-amber-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             title="Rapid Play: skip dice animation for faster rolls"
             @click="rapidPlay = !rapidPlay"
           >
@@ -611,7 +644,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="autoRoll
               ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :title="autoRoll ? 'Auto-roll ON — click to stop' : 'Auto-roll: automatically roll dice on a timer'"
             @click="autoRoll = !autoRoll"
           >
@@ -623,7 +656,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="autoRebet
               ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :aria-pressed="autoRebet"
             title="Re-bet: put your bets back up after each roll. Take a bet down to drop it."
             @click="autoRebet = !autoRebet"
@@ -660,7 +693,7 @@ function handleAdvisorBet(betType: BetType) {
             class="text-[10px] px-2 py-0.5 rounded border transition-colors"
             :class="studyMode
               ? 'border-blue-500 text-blue-400 bg-blue-500/10'
-              : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'"
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
             :title="studyMode ? 'Study Mode ON — hover zones for explanations. Click to exit.' : 'Study Mode: pause game and explore every bet on the table'"
             @click="studyMode = !studyMode"
           >
@@ -688,7 +721,7 @@ function handleAdvisorBet(betType: BetType) {
     </header>
 
     <!-- Main content: table + sidebar -->
-    <div class="flex-1 flex overflow-hidden min-h-0">
+    <div class="relative flex-1 flex overflow-hidden min-h-0">
       <!-- Left: table area -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0">
         <!-- Guided tutorial -->
@@ -815,8 +848,9 @@ function handleAdvisorBet(betType: BetType) {
       <!-- Right: stats/advisor sidebar -->
       <aside
         class="border-l border-neutral-800 shrink-0 transition-all duration-200 overflow-hidden min-h-0
-               fixed inset-y-0 right-0 z-30 w-80 max-w-[85vw] bg-neutral-950
+               absolute inset-y-0 right-0 z-30 w-80 max-w-[85vw] bg-neutral-950
                lg:static lg:z-auto lg:bg-transparent lg:w-80"
+        :inert="!sidebarOpen"
         :class="sidebarOpen ? 'translate-x-0 lg:max-w-80' : 'translate-x-full lg:translate-x-0 lg:max-w-0 lg:border-l-0'"
       >
         <StatsAdvisorPanel @advisor-bet="handleAdvisorBet" />
