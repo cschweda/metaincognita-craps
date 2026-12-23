@@ -18,7 +18,6 @@ const { executeRoll } = useGameLoop()
 const { advisorBetAmount } = useAdvisor()
 const { betBeforeRoll, reactToRoll } = useBots()
 const toast = useToast()
-const { soundOn, toggleSound, play } = useSound()
 
 // ── Zone mapping ──
 const ZONE_TO_BET_TYPE: Record<string, BetType> = {} as Record<string, BetType>
@@ -244,7 +243,6 @@ function bet(type: BetType, amount: number, target?: number | null): boolean {
       color: 'warning'
     })
   }
-  if (placed) play('chip')
   // Give the player a full countdown to finish betting.
   if (autoRoll.value) startAutoRollCountdown()
   return placed !== null
@@ -290,6 +288,9 @@ function heroBetOnZone(zoneId: string) {
   }
   return undefined
 }
+
+// ── Sound ──
+useTableSound({ rapidPlay, autoRoll, others: () => [takeDownMode.value, studyMode.value, numberBetMode.value] })
 
 // ── Disabled zones ──
 const EMPTY_SET = new Set<string>()
@@ -509,7 +510,6 @@ function handleRoll() {
   stopAutoRollTimer()
 
   sevenOut.value = null
-  if (!rapidPlay.value) play('dice')
 
   // Save bet config before roll (for Same Bet)
   saveCurrentBets()
@@ -541,9 +541,6 @@ function handleRoll() {
       betBeforeRoll()
       if (!rapidPlay.value) {
         showPayoutEffects(spots)
-        const net = resolutions.filter(r => r.owner === 'hero').reduce((sum, r) => sum + r.netGain, 0)
-        if (handOver) play('sevenOut')
-        else if (net !== 0) play(net > 0 ? 'win' : 'lose')
         if (handOver && !scripted) {
           const summary = summarizeHand(shooter, rolls)
           sevenOut.value = summary
@@ -755,18 +752,6 @@ function handleAdvisorBet(betType: BetType) {
               5s
             </option>
           </select>
-
-          <button
-            class="text-[10px] px-2 py-0.5 rounded border transition-colors"
-            :class="soundOn
-              ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10'
-              : 'border-neutral-700 text-neutral-400 hover:text-neutral-300'"
-            :aria-pressed="soundOn"
-            title="Table sounds"
-            @click="toggleSound"
-          >
-            {{ soundOn ? 'Sound on' : 'Sound off' }}
-          </button>
 
           <!-- Study mode toggle -->
           <button
