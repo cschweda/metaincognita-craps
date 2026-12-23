@@ -112,6 +112,23 @@ describe('advisor', () => {
 })
 
 describe('challenges', () => {
+  it('do not allow betting both sides, though ordinary games do', () => {
+    const c = game({ challengeId: 'survive' })
+    expect(c.placeBet('pass', 1000, 'hero')).not.toBeNull()
+    expect(c.placeBet('dontPass', 1000, 'hero')).toBeNull()
+    expect(c.placeBet('pass', 1000, 'hero')).not.toBeNull() // raising the same side is fine
+    expect(c.getRecommendations().flatMap(r => r.detail).join(' ')).not.toContain('Don\'t Pass — ')
+    c.executeRoll(2, 2)
+    expect(c.placeBet('dontCome', 1000, 'hero')).not.toBeNull()
+    expect(c.placeBet('come', 1000, 'hero')).toBeNull()
+    c.executeRoll(3, 3) // the Don't Come bet moves to the 6
+    expect(c.placeBet('come', 1000, 'hero')).not.toBeNull()
+
+    const free = game()
+    expect(free.placeBet('pass', 1000, 'hero')).not.toBeNull()
+    expect(free.placeBet('dontPass', 1000, 'hero')).not.toBeNull()
+  })
+
   it('buying back in ends the challenge', () => {
     const { store, placeBet, executeRoll } = game({ challengeId: 'survive' })
     placeBet('pass', 1000, 'hero')

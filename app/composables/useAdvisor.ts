@@ -5,6 +5,7 @@ import { formatCents, formatPercent } from '~/utils/format'
 import { applyRatio, getMaxLayOdds } from '~/engine/payouts'
 import { expectedLoss, houseEdge, passWithOddsEdge } from '~/engine/edge'
 import { resolveSingleBet } from '~/engine/resolution'
+import { cancelsLiveBet } from '~/engine/betting'
 
 export interface Recommendation {
   /** Bold headline: what happened or what to do */
@@ -430,7 +431,7 @@ export function useAdvisor() {
       rating: 'best' | 'good' | 'ok' | 'bad' | 'terrible'
     }
 
-    const available: AvailableBet[] = []
+    let available: AvailableBet[] = []
 
     if (phase === 'COME_OUT') {
       if (!hasPass && !alreadyMentioned.has('pass')) {
@@ -490,6 +491,8 @@ export function useAdvisor() {
       available.push({ name: 'Yo (Eleven)', type: 'yo', where: '"YO" in center section', edge: pct(edges.yo), pays: '15:1', note: 'One-roll. Wins only on 11.', rating: 'terrible' })
       available.push({ name: 'Any 7', type: 'any7', where: '"ANY SEVEN" in center section', edge: pct(edges.any7), pays: '4:1', note: 'Worst bet on the table. Never bet this.', rating: 'terrible' })
     }
+
+    if (store.challengeRunning) available = available.filter(b => !cancelsLiveBet(b.type, 'hero', heroBets))
 
     // Only show if we have available bets to list
     if (available.length > 0) {

@@ -173,6 +173,21 @@ export function canCoverLineBet(bankroll: number, bets: ActiveBet[], tablePoint:
     .reduce((sum, b) => sum + b.amount, 0) >= minBet
 }
 
+const OPPOSITE: Partial<Record<BetType, BetType>> = {
+  pass: 'dontPass', dontPass: 'pass', come: 'dontCome', dontCome: 'come'
+}
+
+/**
+ * Would this flat bet cancel one already up? Pass with Don't Pass (or Come
+ * with Don't Come on the same roll) loses only on a 12, so it passes for
+ * action while risking next to nothing.
+ */
+export function cancelsLiveBet(type: BetType, owner: string, bets: ActiveBet[]): boolean {
+  const opposite = OPPOSITE[type]
+  return opposite !== undefined
+    && bets.some(b => b.owner === owner && isLive(b) && b.type === opposite && b.pointNumber === null)
+}
+
 /** Units a multi-number proposition is split across (it must divide evenly). */
 const PROP_UNITS: Partial<Record<BetType, number>> = { crapsEleven: 2, horn: 4, hornHigh: 5 }
 

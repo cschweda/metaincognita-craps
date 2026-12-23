@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - A shooter with chips on a removable bet must still make a line bet. Calling that bet OFF used to win Survive without risk.
 - Challenges count settled wagers only.
 - The advisor bets whole dollars, recommends Buy over Place on the 4 and 10 whenever the vig is due, and says whether Field results are winning or losing.
+- Challenges do not allow Pass with Don't Pass, or Come with Don't Come: the pair cancels out and won almost every time. Ordinary games still allow it.
 - **Survive is a real challenge**: 200 rolls on $100. The old 100 rolls on $200 was almost impossible to lose with $10 Pass bets; this is won about 78% of the time that way, and 21% with max odds.
 - Personal bests ignore the tutorial's arranged dice, and record the furthest you were ahead.
 - History and the hand summary include Buy commissions paid up front.

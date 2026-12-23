@@ -115,6 +115,8 @@ export const useCrapsStore = defineStore('craps', {
         player.bankroll + this.onTable(player.id) - player.startingBankroll
     },
 
+    challengeRunning: (state): boolean => state.challengeId !== null && state.challengeResult === null,
+
     /**
      * The hero's standing in a challenge. Only settled wagers count: chips
      * still on the felt (OFF odds, say) can be taken back undecided.

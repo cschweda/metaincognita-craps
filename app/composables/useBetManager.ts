@@ -13,7 +13,7 @@ import {
 import { formatCents } from '~/utils/format'
 import { getUpfrontVig } from '~/engine/payouts'
 import {
-  canRemoveBet, canToggleWorking, findStack, findOrphanedOdds, getDefaultWorking, getMinimumBet, isOddsType, resolveOddsTarget
+  cancelsLiveBet, canRemoveBet, canToggleWorking, findStack, findOrphanedOdds, getDefaultWorking, getMinimumBet, isOddsType, resolveOddsTarget
 } from '~/engine/betting'
 
 interface ValidationResult {
@@ -80,6 +80,10 @@ export function useBetManager() {
       if (phase !== 'POINT_PHASE') {
         return { valid: false, reason: `${type === 'come' ? 'Come' : 'Don\'t Come'} bets can only be placed during the point phase` }
       }
+    }
+
+    if (owner === 'hero' && store.challengeRunning && cancelsLiveBet(type, owner, activeBets)) {
+      return { valid: false, reason: 'Challenges do not allow betting both sides: the two bets cancel out' }
     }
 
     // Place/Buy bets may go up on the come-out; they are simply OFF by default.
