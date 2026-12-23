@@ -6,7 +6,7 @@ import DefaultLayout from '../../app/layouts/default.vue'
 // The hub exit is suite chrome (guidelines §5): the same gold wordmark in every
 // Metaincognita game, on every route, leaving the SPA for the floor at
 // metaincognita.com. Every assertion below is a rule, not a preference.
-const HUB_URL = 'https://metaincognita.com'
+const HUB_URL = 'https://metaincognita.com/#casino-table-games'
 const WORDMARK = 'METAINCOGNITA'
 
 describe('AppHubLink (the hub exit)', () => {
