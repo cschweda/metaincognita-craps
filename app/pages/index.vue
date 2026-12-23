@@ -205,7 +205,7 @@ function startTutorial() {
             v-for="c in CHALLENGES"
             :key="c.id"
             type="button"
-            class="rounded-xl border border-neutral-700 bg-neutral-900/80 p-4 text-left hover:border-amber-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            class="flex flex-col rounded-xl border border-neutral-700 bg-neutral-900/80 p-4 text-left hover:border-amber-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             @click="startChallenge(c)"
           >
             <span class="flex items-center justify-between gap-2 font-semibold text-neutral-100">

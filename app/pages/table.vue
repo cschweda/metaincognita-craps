@@ -659,7 +659,7 @@ function handleAdvisorBet(betType: BetType) {
   >
     <!-- Top bar -->
     <header class="relative z-40 flex flex-wrap items-center justify-between gap-y-1 px-4 max-md:px-3 py-2 bg-neutral-900/80 border-b border-neutral-800">
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-x-3">
         <span class="text-amber-400 font-bold text-sm">{{ hero?.name ?? 'Player' }}</span>
         <span class="text-neutral-300 font-mono text-sm">
           {{ hero ? formatCents(hero.bankroll) : '--' }}

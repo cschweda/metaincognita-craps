@@ -1,4 +1,4 @@
-![Craps Simulator](public/hero.png)
+![Craps Simulator](public/og-image.png)
 
 # Craps Simulator
 
@@ -14,7 +14,11 @@ Play at your own pace, or flip on auto-roll and rapid mode, let it re-bet for yo
 
 ### Table
 
-![Table screen](public/game01.png)
+![Table mid-round, with the luck meter](public/game01.png)
+
+### Phone
+
+<img src="public/game02.png" alt="The table on a phone, main bets filling the screen" width="300">
 
 ## Features
 
