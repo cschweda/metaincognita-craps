@@ -197,6 +197,9 @@ function startTutorial() {
         >
           Challenges
         </h2>
+        <p class="text-sm text-neutral-400">
+          One bankroll, no buying back in, and no betting both sides at once.
+        </p>
         <div class="grid gap-3 sm:grid-cols-3">
           <button
             v-for="c in CHALLENGES"
