@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import type { GamePhase, DiceRoll, ActiveBet, BetResolution, TableRules, PlayerState, SessionStats } from '~/utils/betTypes'
 import { resetBetIdCounter, syncBetIdCounter } from '~/utils/betTypes'
 import { parseSession } from '~/utils/session'
+import type { ChallengeId, ChallengeResult } from '~/utils/challenges'
+import { findChallenge } from '~/utils/challenges'
+import { updateRecords } from '~/utils/records'
 import { TUTORIAL_STEPS } from '~/utils/tutorial'
 import { staysUpAfterWin } from '~/engine/betting'
 import { getUpfrontVig } from '~/engine/payouts'
@@ -52,6 +55,8 @@ export const useCrapsStore = defineStore('craps', {
       totalWagered: 0,
       totalProfitLoss: 0,
       expectedLoss: 0,
+      variance: 0,
+      biggestWin: 0,
       longestShooterRolls: 0,
       betTypeStats: {},
       bankrollHistory: []
@@ -75,7 +80,11 @@ export const useCrapsStore = defineStore('craps', {
 
     // Guided tutorial: index of the current step, or null when not running.
     // Saved with the session, so a reload resumes the lesson where it was.
-    tutorialStep: null as number | null
+    tutorialStep: null as number | null,
+
+    // Challenge being played, and how it ended (null while undecided)
+    challengeId: null as ChallengeId | null,
+    challengeResult: null as ChallengeResult | null
   }),
 
   getters: {
@@ -121,6 +130,7 @@ export const useCrapsStore = defineStore('craps', {
       stakeLevel: number
       tableRules: Partial<TableRules>
       bots: Array<{ name: string, strategy: string }>
+      challengeId?: ChallengeId
     }) {
       const stake = crapsConfig.stakes[config.stakeLevel - 1]!
 
@@ -174,6 +184,8 @@ export const useCrapsStore = defineStore('craps', {
       this.dontBetRemovedThisCycle = new Set()
       this.diceInAir = false
       this.tutorialStep = null
+      this.challengeId = config.challengeId ?? null
+      this.challengeResult = null
       this.placements = []
       this.sessionStats = {
         rollsWitnessed: 0,
@@ -183,6 +195,8 @@ export const useCrapsStore = defineStore('craps', {
         totalWagered: 0,
         totalProfitLoss: 0,
         expectedLoss: 0,
+        variance: 0,
+        biggestWin: 0,
         longestShooterRolls: 0,
         betTypeStats: {},
         bankrollHistory: [config.bankroll]
@@ -436,6 +450,37 @@ export const useCrapsStore = defineStore('craps', {
       this.dontBetRemovedThisCycle = new Set()
     },
 
+    /** Note on the roll log what the roll was thrown at and did for the hero. */
+    annotateRoll(point: number | null) {
+      const roll = this.rollHistory[0]
+      if (!roll) return
+      const mine = this.lastResolutions.filter(r => r.owner === 'hero')
+      roll.point = point
+      if (mine.length === 0) return
+      roll.net = mine.reduce((sum, r) => sum + r.netGain, 0)
+      this.sessionStats.biggestWin = Math.max(this.sessionStats.biggestWin, roll.net)
+    },
+
+    /** Settle the running challenge if the last roll decided it. The verdict is final. */
+    judgeChallenge() {
+      const challenge = findChallenge(this.challengeId)
+      const hero = this.hero
+      if (!challenge || !hero || this.challengeResult) return
+      this.challengeResult = challenge.judge({
+        worth: hero.bankroll + this.onTable('hero'),
+        startingBankroll: hero.startingBankroll,
+        busted: hero.isBusted,
+        stats: this.sessionStats
+      })
+      this.saveRecords()
+    },
+
+    /** Personal bests. The tutorial's dice are arranged, so it sets none. */
+    saveRecords() {
+      if (this.phase === 'SETUP' || this.tutorialStep !== null || this.sessionStats.rollsWitnessed === 0) return
+      updateRecords(this.sessionStats, this.challengeResult === 'won' ? this.challengeId : null)
+    },
+
     setStickmanCall(message: string, type: '' | 'natural' | 'craps' | 'point' | 'winner' | 'sevenout' | 'neutral') {
       this.stickmanCall = message
       this.stickmanCallType = type
@@ -462,7 +507,9 @@ export const useCrapsStore = defineStore('craps', {
           sessionStats: this.sessionStats,
           selectedChipValue: this.selectedChipValue,
           dontBetRemovedThisCycle: [...this.dontBetRemovedThisCycle],
-          tutorialStep: this.tutorialStep
+          tutorialStep: this.tutorialStep,
+          challengeId: this.challengeId,
+          challengeResult: this.challengeResult
         }
         localStorage.setItem(crapsConfig.storage.localStorageKey, JSON.stringify(data))
       } catch {
@@ -497,6 +544,8 @@ export const useCrapsStore = defineStore('craps', {
         this.dontBetRemovedThisCycle = new Set(data.dontBetRemovedThisCycle)
         this.diceInAir = false
         this.placements = []
+        this.challengeId = data.challengeId
+        this.challengeResult = data.challengeResult
         // A step number from a build with a different script is meaningless.
         this.tutorialStep = data.tutorialStep !== null && data.tutorialStep < TUTORIAL_STEPS.length
           ? data.tutorialStep

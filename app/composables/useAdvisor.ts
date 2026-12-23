@@ -36,6 +36,15 @@ export function useAdvisor() {
     return Math.max(min, Math.min(store.selectedChipValue, store.hero?.bankroll ?? 0))
   }
 
+  /** Zero edge is not zero risk: say so when a 7 would take a real bite out of the money. */
+  function bankrollRisk(atRisk: number): string[] {
+    const total = (store.hero?.bankroll ?? 0) + store.onTable('hero')
+    const share = total > 0 ? atRisk / total : 0
+    return share >= 0.1
+      ? [`Mind your bankroll: one 7 would take ${fc(Math.min(atRisk, total))} of this, ${Math.min(100, Math.round(share * 100))}% of everything you have. Smaller odds keep you in the game longer at the same 0% edge.`]
+      : []
+  }
+
   function getRecommendations(): Recommendation[] {
     const recs: Recommendation[] = []
     const phase = store.phase as GamePhase
@@ -210,6 +219,7 @@ export function useAdvisor() {
             `What it is: An extra bet you can place behind your Pass Line bet after a point is established. It pays at "true odds" — the mathematically fair rate — with ZERO house edge. The casino makes nothing on this bet.`,
             `How much: This table allows ${oddsMultiple} odds. On point ${point}, you can bet up to ${maxMultiple}× your Pass bet = ${fc(maxOdds)}.`,
             `What it pays: If ${point} hits before 7, your odds bet pays ${oddsPayStr}. So ${fc(maxOdds)} in odds wins ${fc(applyRatio(maxOdds, crapsConfig.payouts.passOdds[point]!))}.`,
+            ...bankrollRisk(maxOdds),
             `Why it matters: Your Pass Line bet has a 1.41% edge. Every dollar you move to Odds has a 0% edge. Maxing your odds dilutes the overall house advantage to about ${formatPercent(passWithOddsEdge(multiplesMap ?? {}))} at this table. Take as much as your bankroll comfortably allows.`
           ],
           priority: 'strong',
@@ -256,6 +266,7 @@ export function useAdvisor() {
             `A Come bet works exactly like a new Pass Line bet, but you can place it during the point phase.`,
             `On the next roll: 7 or 11 = your Come bet wins. 2/3/12 = it loses. Any other number becomes YOUR "come point" — the chip moves to that number box, and you need that number before 7.`,
             `Once your Come point is established, you can (and should!) take odds behind it — same 0% edge as Pass odds.`,
+            ...bankrollRisk(heroBets.reduce((sum, b) => sum + b.amount, 0) + stake),
             `Having 2-3 numbers working with odds is called the "Three Point Molly" — a textbook grinding strategy. You currently have ${comeCount} come bet${comeCount !== 1 ? 's' : ''}, so adding ${comeCount === 0 ? '1-2 more' : '1 more'} gives you more ways to win on each roll.`
           ],
           priority: 'good',

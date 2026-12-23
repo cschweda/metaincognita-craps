@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DiceRoll } from '~/utils/betTypes'
 import { crapsConfig } from '~~/craps.config'
 
 const store = useCrapsStore()
@@ -13,6 +14,13 @@ onMounted(() => {
 const hasSession = computed(() => store.phase !== 'SETUP')
 const rollHistory = computed(() => store.rollHistory)
 const sessionStats = computed(() => store.sessionStats)
+/** What the roll meant for the round. Blank for rolls saved before the point was logged. */
+function rollNote({ total, point }: DiceRoll): string {
+  if (point === undefined) return ''
+  if (point !== null) return total === point ? 'Point made' : total === 7 ? 'Seven-out' : `Point ${point}`
+  if (total === 7 || total === 11) return 'Come-out, natural'
+  return [2, 3, 12].includes(total) ? 'Come-out, craps' : 'Come-out, point set'
+}
 const historySize = crapsConfig.stats.rollHistorySize
 </script>
 
@@ -92,10 +100,16 @@ const historySize = crapsConfig.stats.rollHistorySize
                 <span class="font-mono text-neutral-300">
                   {{ roll.die1 }} + {{ roll.die2 }}
                 </span>
+                <span class="text-xs text-neutral-400">{{ rollNote(roll) }}</span>
               </div>
               <div class="flex items-center gap-2">
                 <span
-                  class="font-mono font-bold"
+                  v-if="roll.net !== undefined"
+                  class="font-mono text-xs"
+                  :class="roll.net > 0 ? 'text-emerald-400' : roll.net < 0 ? 'text-red-400' : 'text-neutral-400'"
+                >{{ formatSignedCents(roll.net) }}</span>
+                <span
+                  class="font-mono font-bold w-6 text-right"
                   :class="{
                     'text-red-400': roll.total === 7,
                     'text-amber-400': [2, 3, 12].includes(roll.total),

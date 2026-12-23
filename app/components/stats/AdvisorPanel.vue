@@ -3,6 +3,7 @@ import type { BetType } from '~/utils/betTypes'
 import { betTypeLabel, formatBetTarget } from '~/utils/betTypes'
 import { formatCents, formatPercent } from '~/utils/format'
 import { canToggleWorking } from '~/engine/betting'
+import { seatColor } from '~/utils/feltSpots'
 import { crapsConfig } from '~~/craps.config'
 
 const store = useCrapsStore()
@@ -372,6 +373,8 @@ function priorityBorder(p: string): string {
           </div>
         </div>
 
+        <StatsLuckMeter />
+
         <!-- Roll distribution -->
         <div v-if="store.rollHistory.length > 0">
           <h4 class="text-neutral-400 text-xs font-medium mb-2">
@@ -574,7 +577,15 @@ function priorityBorder(p: string): string {
           ]"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-neutral-100 text-xs font-semibold truncate">{{ seat.player.name }}</span>
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span
+                v-if="!seat.player.isHero"
+                class="w-2.5 h-2.5 rounded-full shrink-0"
+                :style="{ backgroundColor: seatColor(seat.player.id) }"
+                title="This player's chips on the table"
+              />
+              <span class="text-neutral-100 text-xs font-semibold truncate">{{ seat.player.name }}</span>
+            </span>
             <span class="flex items-center gap-1 shrink-0">
               <span
                 v-if="seat.isShooter"

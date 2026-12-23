@@ -48,7 +48,7 @@ const pips: Record<number, boolean[]> = {
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-1.5">
+  <div class="dice flex flex-col items-center gap-1.5 max-md:flex-row max-md:py-1">
     <div class="flex items-center gap-4">
       <!-- Die 1 -->
       <div
@@ -131,9 +131,24 @@ const pips: Record<number, boolean[]> = {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
+@media (max-width: 767px) {
+  .die {
+    width: 38px;
+    height: 38px;
+    padding: 4px;
+  }
+
+  .pip {
+    width: 7px;
+    height: 7px;
+  }
+}
+
 /* Shake animation during roll */
-.shaking {
-  animation: shake 0.1s infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .shaking {
+    animation: shake 0.1s infinite;
+  }
 }
 
 @keyframes shake {

@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### A livelier table
+- **The other players' chips are on the felt**, one colour per player, matched on the Players tab.
+- **Chips move**: they drop when you bet, slide to you when they win and to the dealer when they lose, from the spot the bet was on.
+- **Seven-out moment**: who shot, how many rolls and points, and what the hand did for you. Long hands get a "Hot hand" badge.
+- **Table sounds**, off until you switch them on.
+
+### Luck, goals and phones
+- **Luck meter** (Session tab and Analysis): how your result compares with other players making the same bets, and the range 95% of them would land in. It accounts for bets that win and lose together.
+- **Challenges**: Survive, Double up and Sharp player, plus personal bests and a session recap when you leave.
+- **History** shows what each roll was thrown at and what it won or lost you.
+- The advisor warns when a recommended bet puts 10% or more of your money at risk.
+- **Phone layout**: the main bets fill the screen, with the center bets behind a tab.
+
 ### Fixed (December audit)
 - **Space rolls the dice again after a mouse click on a button.** It used to press that button a second time, so clicking Pass and then Space raised the bet.
 - **The advisor bets the amount it names.** "Bet $10" used to put down whatever chip was selected.

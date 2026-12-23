@@ -8,6 +8,7 @@ import {
 import { findOrphanedOdds, getDefaultWorking } from '~/engine/betting'
 import { getUpfrontVig } from '~/engine/payouts'
 import { rollDice } from '~/engine/rng'
+import { rollVariance } from '~/engine/luck'
 
 export function useGameLoop() {
   const store = useCrapsStore()
@@ -57,6 +58,9 @@ export function useGameLoop() {
     } else {
       roll = rollDice()
     }
+    if (store.sessionStats.variance !== null) {
+      store.sessionStats.variance += rollVariance(store.heroBets, currentPhase, store.tableRules, currentPoint)
+    }
     store.setCurrentRoll(roll)
 
     // 2. Resolve all bets
@@ -82,6 +86,7 @@ export function useGameLoop() {
     // previous roll's results, so a no-action roll is not reported as a
     // repeat of the last win or loss.
     store.applyResolutions(actionableResolutions)
+    store.annotateRoll(currentPoint)
 
     // 6. Return odds whose flat bet just resolved out from under them
     // (e.g. Come Odds that were OFF on a come-out roll when the 7 took the
@@ -153,6 +158,8 @@ export function useGameLoop() {
         }
       }
     }
+
+    store.judgeChallenge()
 
     // 12. Persist (throttled: every 10th roll and on seven-out; table.vue
     // flushes on pagehide/unmount so at most ~9 rolls are ever at risk)

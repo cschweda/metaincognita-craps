@@ -34,6 +34,10 @@ export interface DiceRoll {
   die2: number
   total: number
   isHard: boolean
+  /** Point the roll was thrown at: null on a come-out, absent if saved before this was logged. */
+  point?: number | null
+  /** What the roll won or lost the hero, when it settled any of their bets. */
+  net?: number
 }
 
 export interface ActiveBet {
@@ -103,6 +107,10 @@ export interface SessionStats {
   totalProfitLoss: number
   /** What the house edge says this action should have cost, in cents. */
   expectedLoss: number
+  /** Variance of the result in cents squared; null in sessions begun before it was tracked. */
+  variance: number | null
+  /** Most won on a single roll, in cents. */
+  biggestWin: number
   longestShooterRolls: number
   betTypeStats: Record<string, BetTypeStats>
   bankrollHistory: number[]

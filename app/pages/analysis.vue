@@ -126,6 +126,8 @@ const betTypeEntries = computed(() => {
           </div>
         </div>
 
+        <StatsLuckMeter />
+
         <!-- Result over time -->
         <div
           v-if="trend"
