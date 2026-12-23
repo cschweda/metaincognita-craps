@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { useCrapsStore } from '../../app/stores/craps'
 import { useGameLoop } from '../../app/composables/useGameLoop'
 import { useBetManager } from '../../app/composables/useBetManager'
-import { luckReport, rollVariance } from '../../app/engine/luck'
+import { betEquity, luckReport, nextRollMoments } from '../../app/engine/luck'
 import { createSeededRng, rollDice } from '../../app/engine/rng'
 import { findChallenge } from '../../app/utils/challenges'
 import type { ChallengeId } from '../../app/utils/challenges'
@@ -17,6 +17,8 @@ function game(bankroll = 100000, challengeId?: ChallengeId) {
 beforeEach(() => localStorage.clear())
 
 describe('luck', () => {
+  const luckOf = (s: ReturnType<typeof useCrapsStore>) => s.sessionStats.totalProfitLoss + s.sessionStats.expectedLoss
+    + s.heroBets.reduce((sum, b) => sum + betEquity(b, s.tableRules, s.point), 0)
   const report = (store: ReturnType<typeof useCrapsStore>) =>
     luckReport(store.sessionStats, store.heroBets, store.tableRules, store.point)
 
@@ -24,7 +26,7 @@ describe('luck', () => {
     const { store, placeBet } = game()
     placeBet('any7', 1000, 'hero')
     // 4:1 with probability 1/6: variance is 25 * (1/6)(5/6) units squared
-    expect(rollVariance(store.heroBets, 'COME_OUT', store.tableRules, null)).toBeCloseTo(1000 ** 2 * 25 * 5 / 36, 3)
+    expect(nextRollMoments(store.heroBets, 'COME_OUT', store.tableRules, null).variance).toBeCloseTo(1000 ** 2 * 25 * 5 / 36, 3)
   })
 
   it('counts bets that lose together as one swing', () => {
@@ -33,8 +35,8 @@ describe('luck', () => {
     executeRoll(2, 2)
     placeBet('place6', 1200, 'hero')
     placeBet('place8', 1200, 'hero')
-    const all = rollVariance(store.heroBets, 'POINT_PHASE', store.tableRules, 4)
-    const apart = store.heroBets.reduce((s, b) => s + rollVariance([b], 'POINT_PHASE', store.tableRules, 4), 0)
+    const all = nextRollMoments(store.heroBets, 'POINT_PHASE', store.tableRules, 4).variance
+    const apart = store.heroBets.reduce((s, b) => s + nextRollMoments([b], 'POINT_PHASE', store.tableRules, 4).variance, 0)
     expect(all).toBeGreaterThan(apart)
   })
 
@@ -42,11 +44,11 @@ describe('luck', () => {
     const { store, placeBet, removeBet, executeRoll } = game()
     const dp = placeBet('dontPass', 1000, 'hero')!
     executeRoll(2, 2)
-    const before = report(store)!.luck
+    const before = luckOf(store)
     placeBet('place6', 1200, 'hero')
-    expect(report(store)!.luck).toBeCloseTo(before, 6)
+    expect(luckOf(store)).toBeCloseTo(before, 6)
     removeBet(dp.id)
-    expect(report(store)!.luck).toBeCloseTo(before, 6)
+    expect(luckOf(store)).toBeCloseTo(before, 6)
   })
 
   it('is calibrated: across many sessions z has mean 0 and spread 1', () => {
@@ -65,7 +67,7 @@ describe('luck', () => {
         const { die1, die2 } = rollDice(rng)
         executeRoll(die1, die2)
       }
-      zs.push(report(store)!.z)
+      zs.push(luckOf(store) / Math.sqrt(store.sessionStats.variance!))
     }
     const mean = zs.reduce((a, b) => a + b, 0) / zs.length
     const spread = Math.sqrt(zs.reduce((a, b) => a + (b - mean) ** 2, 0) / zs.length)
@@ -137,7 +139,7 @@ describe('challenges and records', () => {
     placeBet('pass', 1000, 'hero')
     executeRoll(3, 4)
     expect(store.challengeResult).toBe('won')
-    expect(loadRecords()).toEqual({ longestHand: 1, biggestWin: 1000, bestSession: 1000, challengesWon: ['double'] })
+    expect(loadRecords()).toEqual({ longestHand: 1, biggestWin: 1000, furthestAhead: 1000, challengesWon: ['double'] })
   })
 
   it('sharp player depends on the price paid, not the result', () => {
@@ -150,6 +152,6 @@ describe('challenges and records', () => {
 
   it('ignores damaged records', () => {
     localStorage.setItem('craps-simulator-records', '{"longestHand":"x","biggestWin":-4,"challengesWon":["nope","double"]}')
-    expect(loadRecords()).toEqual({ longestHand: 0, biggestWin: 0, bestSession: 0, challengesWon: ['double'] })
+    expect(loadRecords()).toEqual({ longestHand: 0, biggestWin: 0, furthestAhead: 0, challengesWon: ['double'] })
   })
 })

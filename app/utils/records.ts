@@ -6,7 +6,8 @@ import { CHALLENGES } from './challenges'
 export interface Records {
   longestHand: number
   biggestWin: number
-  bestSession: number
+  /** Most ahead at any moment, even if the session ended lower. */
+  furthestAhead: number
   challengesWon: ChallengeId[]
 }
 
@@ -24,18 +25,18 @@ export function loadRecords(): Records {
   return {
     longestHand: count(raw.longestHand),
     biggestWin: count(raw.biggestWin),
-    bestSession: count(raw.bestSession),
+    furthestAhead: count(raw.furthestAhead),
     challengesWon: CHALLENGES.map(c => c.id).filter(id => won.includes(id))
   }
 }
 
 /** Fold a session into the records. Safe to call repeatedly for one session. */
-export function updateRecords(stats: SessionStats, wonChallenge: ChallengeId | null = null): Records {
+export function updateRecords(stats: SessionStats, peakProfit: number, wonChallenge: ChallengeId | null = null): Records {
   const old = loadRecords()
   const records: Records = {
     longestHand: Math.max(old.longestHand, stats.longestShooterRolls),
     biggestWin: Math.max(old.biggestWin, stats.biggestWin),
-    bestSession: Math.max(old.bestSession, stats.totalProfitLoss),
+    furthestAhead: Math.max(old.furthestAhead, peakProfit),
     challengesWon: wonChallenge && !old.challengesWon.includes(wonChallenge)
       ? [...old.challengesWon, wonChallenge]
       : old.challengesWon

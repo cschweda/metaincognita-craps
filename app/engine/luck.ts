@@ -27,14 +27,16 @@ export function betEquity(bet: ActiveBet, rules: TableRules, tablePoint: number 
 }
 
 /**
- * Variance, in cents squared, that the next roll adds to the player's result.
- * All 36 combinations are run through the real resolver with every bet at
- * once, so bets that win and lose together are not treated as independent.
+ * Second and fourth central moments, in cents, of what the next roll does to
+ * the player's result. All 36 combinations are run through the real resolver
+ * with every bet at once, so bets that win and lose together are not treated
+ * as independent.
  */
-export function rollVariance(bets: ActiveBet[], phase: GamePhase, rules: TableRules, point: number | null): number {
+export function nextRollMoments(
+  bets: ActiveBet[], phase: GamePhase, rules: TableRules, point: number | null
+): { variance: number, fourth: number } {
   const held = bets.map(bet => ({ bet, equity: betEquity(bet, rules, point) }))
-  let sum = 0
-  let squares = 0
+  const changes: number[] = []
   for (let die1 = 1; die1 <= 6; die1++) {
     for (let die2 = 1; die2 <= 6; die2++) {
       const roll = { die1, die2, total: die1 + die2, isHard: die1 === die2 }
@@ -44,12 +46,21 @@ export function rollVariance(bets: ActiveBet[], phase: GamePhase, rules: TableRu
         if (!res) continue
         change += (res.outcome === 'point_established' ? valueOnPoint(bet.type, bet.amount, roll.total) : res.netGain) - equity
       }
-      sum += change
-      squares += change * change
+      changes.push(change)
     }
   }
-  return squares / 36 - (sum / 36) ** 2
+  const mean = changes.reduce((sum, c) => sum + c, 0) / 36
+  const moment = (power: number) => changes.reduce((sum, c) => sum + (c - mean) ** power, 0) / 36
+  return { variance: moment(2), fourth: moment(4) }
 }
+
+/**
+ * How far a session may be from a bell curve and still get a percentile. It is
+ * the sum of fourth moments over the squared variance: 1/n for n equal coin
+ * flips, and larger when a few rolls (a longshot, a doubled-up bet) dominate.
+ * Below this the percentile is good to a few points; one Any 7 scores 4.2.
+ */
+const MAX_LUMPINESS = 0.1
 
 /** Standard normal CDF (Abramowitz & Stegun 26.2.17). */
 function normalCdf(z: number): number {
@@ -72,11 +83,11 @@ export interface LuckReport {
   high: number
 }
 
-/** How lucky the session has been, or null before there is enough to say. */
+/** How lucky the session has been, or null while too little has been bet to say. */
 export function luckReport(
   stats: SessionStats, openBets: ActiveBet[], rules: TableRules, point: number | null
 ): LuckReport | null {
-  if (!stats.variance) return null
+  if (!stats.variance || stats.fourthMoment / stats.variance ** 2 > MAX_LUMPINESS) return null
   const sd = Math.sqrt(stats.variance)
   const open = openBets.reduce((sum, bet) => sum + betEquity(bet, rules, point), 0)
   const luck = stats.totalProfitLoss + stats.expectedLoss + open
