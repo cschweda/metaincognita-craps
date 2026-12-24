@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Sound
+- Game sounds are a little louder than the casino crowd, as they are when you stand at the table. The quieter ones (chips, clicks, buttons) no longer get lost in it.
 - **Two sound switches in the top bar of every page, both on to start with**: *Game sound* (dice, chips, the puck, wins and losses) and *Casino crowd* (a casino floor around you, on the setup page and at the table). Your choice is remembered.
 - Win and lose sounds follow what the whole roll did for you: a small win beside a bigger loss sounds like a loss. The seven-out has a bell of its own.
 - Rapid play has no dice or result sounds.
